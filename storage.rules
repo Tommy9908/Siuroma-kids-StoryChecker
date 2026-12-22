@@ -1,0 +1,15 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isStoryGalleryAdmin() {
+      return request.auth != null
+        && request.auth.token.email.lower() == 'siuroma@kids.com';
+    }
+
+    // 只放行本專案使用的 story-gallery/ 路徑，不動其他路徑。
+    match /story-gallery/{allPaths=**} {
+      allow read, write: if isStoryGalleryAdmin();
+    }
+  }
+}

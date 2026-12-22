@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ══════════════════════════════════════════════════════════════════
+    // 原有 SaaS（siuromakids.com）規則 —— 原樣保留，勿改動
+    // ══════════════════════════════════════════════════════════════════
+
+    // 真實用戶（電郵/密碼等登入）先可以掂 SaaS 集合；
+    // 匿名用戶（學生電話登記用）只可以掂下面 krs_* 集合。
+    function isRealUser() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != "anonymous";
+    }
+
+    function isOwner(doc) {
+      return isRealUser() && request.auth.uid == doc.data.teacherId;
+    }
+
+    match /users/{userId} {
+      allow read: if isRealUser() && request.auth.uid == userId;
+      allow create: if isRealUser() && request.auth.uid == userId;
+      allow update: if isRealUser() && request.auth.uid == userId;
+      allow delete: if false;
+    }
+
+    match /msg_courses_lessons/{docId} {
+      allow read: if isRealUser() && (resource == null || resource.data.teacherId == request.auth.uid);
+      allow create: if isRealUser() && request.resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isOwner(resource);
+    }
+
+    match /msg_evaluation_metrics/{docId} {
+      allow read: if isRealUser() && (resource == null || resource.data.teacherId == request.auth.uid);
+      allow create: if isRealUser() && request.resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isOwner(resource);
+    }
+
+    match /msg_students/{docId} {
+      allow read: if isRealUser() && (resource == null || resource.data.teacherId == request.auth.uid);
+      allow create: if isRealUser() && request.resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isOwner(resource);
+    }
+
+    match /msg_performance_records/{docId} {
+      allow read: if isRealUser() && (resource == null || resource.data.teacherId == request.auth.uid);
+      allow create: if isRealUser() && request.resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isOwner(resource);
+    }
+
+    match /msg_templates/{docId} {
+      allow read: if isRealUser() && (resource == null || resource.data.teacherId == request.auth.uid);
+      allow create: if isRealUser() && request.resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isOwner(resource);
+    }
+
+    // ============ 活動集合：訪客（未登入）也可讀取 ============
+    match /event_students/{docId} { allow read: if true; }
+    match /event_families/{docId} { allow read: if true; }
+    match /event_familyMembers/{docId} { allow read: if true; }
+    match /event_checkinCodes/{docId} { allow read: if true; }
+    match /event_voteCodes/{docId} { allow read: if true; }
+    match /event_attendance/{docId} { allow read: if true; }
+    match /event_speechOrders/{docId} { allow read: if true; }
+    match /event_voteSessions/{docId} { allow read: if true; }
+    match /event_rankings/{docId} { allow read: if true; }
+    match /event_departures/{docId} { allow read: if true; }
+    match /event_settings/{docId} { allow read: if true; }
+    match /event_sections/{docId} { allow read: if true; }
+    match /event_stories/{docId} { allow read: if true; }
+    // 投票記錄：訪客可讀取並提交投票
+    match /event_votes/{docId} { allow read, write: if true; }
+
+    // 原有 catch-all（僅限已登入）；排除 ReportSystem 的 krs_* 集合，
+    // 因為下面有更嚴格的獨立規則（admin / super_admin / 本人）。
+    // 同時排除 story_gallery_*，交由下方 Story Gallery 專用規則管理。
+    match /{document=**} {
+      allow read, write: if isRealUser() && !document[0].matches('krs_.*') && !document[0].matches('story_gallery_.*');
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // ReportSystem（siuroma-kids-next）規則 —— 在原有規則之上追加
+    // ══════════════════════════════════════════════════════════════════
+
+    // ─── Helpers (PRD §71: authenticated + role + ownership + scope) ───
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function role() {
+      return get(/databases/$(database)/documents/krs_users/$(request.auth.uid)).data.role;
+    }
+    function isAdmin() {
+      return isSignedIn() && role() in ['super_admin', 'school_admin', 'teacher'];
+    }
+    function isSuperAdmin() {
+      return isSignedIn() && role() == 'super_admin';
+    }
+    function ownsAttempt() {
+      return resource.data.createdByUid == request.auth.uid;
+    }
+
+    // Users may read/write their own profile; admins may read everyone.
+    match /krs_users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if isSignedIn() && request.auth.uid == uid;
+      allow delete: if isSuperAdmin();
+    }
+
+    // Reference data — readable by any signed-in user, writable by admins.
+    match /krs_districts/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /krs_schools/{id} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+    match /krs_topics/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /krs_dimensions/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /krs_assessments/{id} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+    match /krs_assessmentVersions/{id} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+    match /krs_questions/{id} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+
+    // Students — owner (uid match) or admin may read; admins may create
+    // (teacher-supervised phone registration); self-created profiles must
+    // bind to the creator's uid; update/delete remain admin-only.
+    match /krs_students/{id} {
+      allow read: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && (isAdmin() || request.resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    // Attempts: the student session writes its own attempt; admins manage.
+    match /krs_attempts/{id} {
+      allow read: if isSignedIn() && (isAdmin() || ownsAttempt());
+      allow create: if isSignedIn() && request.resource.data.createdByUid == request.auth.uid;
+      allow update: if isSignedIn() && (isAdmin() || ownsAttempt());
+      allow delete: if isSuperAdmin();
+    }
+    match /krs_attempts/{id}/responses/{rid} {
+      allow read: if isSignedIn() && (isAdmin() || ownsAttempt());
+      allow create, update: if isSignedIn() && (isAdmin() || ownsAttempt());
+      allow delete: if isSuperAdmin();
+    }
+    match /krs_attempts/{id}/events/{eid} {
+      allow read: if isSignedIn() && (isAdmin() || ownsAttempt());
+      allow create, update: if isSignedIn() && (isAdmin() || ownsAttempt());
+      allow delete: if isSuperAdmin();
+    }
+
+    // Reports: immutable — create once, never overwrite except by admins.
+    match /krs_reports/{id} {
+      allow read: if isSignedIn() && (isAdmin() || resource.data.createdByUid == request.auth.uid);
+      allow create: if isSignedIn();
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /krs_benchmarks/{id} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSuperAdmin();
+    }
+    match /krs_systemConfig/{key} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin();
+    }
+    match /krs_auditLogs/{id} {
+      allow create: if isSignedIn();
+      allow read, delete: if isSuperAdmin();
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // Story Gallery Platform（本專案）規則 —— 只允許指定 Admin Email
+    // ══════════════════════════════════════════════════════════════════
+    function isStoryGalleryAdmin() {
+      return request.auth != null
+        && request.auth.token.email.lower() == 'siuroma@kids.com';
+    }
+
+    match /story_gallery_stories/{storyId} {
+      allow read, write: if isStoryGalleryAdmin();
+
+      match /history/{eventId} {
+        allow read, write: if isStoryGalleryAdmin();
+      }
+    }
+
+    match /story_gallery_config/{docId} {
+      allow read, write: if isStoryGalleryAdmin();
+    }
+  }
+}
