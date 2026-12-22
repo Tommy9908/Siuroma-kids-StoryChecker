@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { ADMIN_EMAIL } from "../firebase";
 import {
@@ -20,6 +20,7 @@ export function HomePage() {
   const [stories, setStories] = useState<StoryRecord[]>([]);
   const [allTags, setAllTags] = useState<string[]>([]);
   const [activeTags, setActiveTags] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -41,16 +42,29 @@ export function HomePage() {
   }, []);
 
   const loadPage = useCallback(
-    async (tags: string[], startAfterId: string | null, replace: boolean) => {
+    async (
+      tags: string[],
+      search: string,
+      startAfterId: string | null,
+      replace: boolean,
+    ) => {
       setLoading(true);
       try {
-        if (tags.length === 0) {
+        const query = search.trim().toLowerCase();
+        if (tags.length === 0 && !query) {
           const page: StoryPage = await fetchStoriesPage(20, startAfterId);
           setStories((prev) => (replace ? page.stories : [...prev, ...page.stories]));
           setLastDocId(page.lastDocId);
           setHasMore(page.hasMore);
         } else {
-          const all = await fetchStoriesByTags(tags);
+          let all = await fetchStoriesByTags(tags);
+          if (query) {
+            all = all.filter(
+              (story) =>
+                story.personName.toLowerCase().includes(query) ||
+                story.storyTitle.toLowerCase().includes(query),
+            );
+          }
           setStories(all);
           setLastDocId(null);
           setHasMore(false);
@@ -68,8 +82,8 @@ export function HomePage() {
   );
 
   useEffect(() => {
-    loadPage(activeTags, null, true);
-  }, [activeTags, loadPage]);
+    loadPage(activeTags, searchQuery, null, true);
+  }, [activeTags, searchQuery, loadPage]);
 
   useEffect(() => {
     function closeMenu(event: MouseEvent) {
@@ -116,6 +130,21 @@ export function HomePage() {
       </header>
 
       <main className="page">
+        <div className="search-row">
+          <input
+            className="search-input"
+            type="search"
+            placeholder="搜尋人物名稱或故事標題..."
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+          {searchQuery && (
+            <button className="btn btn-ghost" onClick={() => setSearchQuery("")}>
+              清除
+            </button>
+          )}
+        </div>
+
         {allTags.length > 0 && (
           <div className="tag-filter-row">
             {allTags.map((tag) => (
@@ -135,101 +164,85 @@ export function HomePage() {
           </div>
         )}
 
-        <table className="story-table">
-          <thead>
-            <tr>
-              <th>人物名稱</th>
-              <th>故事標題</th>
-              <th>Tag</th>
-              <th style={{ textAlign: "right" }}>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loadError ? (
-              <tr>
-                <td colSpan={4} className="empty-state">
-                  讀取故事失敗：{loadError}。請確認已登入、email 已驗證，且 Firestore 規則已放行
-                  story_gallery_stories。
-                </td>
-              </tr>
-            ) : loading && stories.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="empty-state">載入中…</td>
-              </tr>
-            ) : stories.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="empty-state">
-                  還沒有故事，點右上角的「＋」開始新增。
-                </td>
-              </tr>
-            ) : (
-              stories.map((story) => (
-                <tr key={story.id}>
-                  <td>{story.personName}</td>
-                  <td>
-                    <Link className="story-link" to={`/story/${story.id}`}>
-                      {story.storyTitle}
-                    </Link>
-                    {story.status === "draft" && (
-                      <span
-                        style={{
-                          marginLeft: 8,
-                          padding: "2px 8px",
-                          borderRadius: 999,
-                          background: "var(--accent-soft)",
-                          color: "var(--accent-deep)",
-                          fontSize: 12,
-                        }}
-                      >
-                        草稿
-                      </span>
+        <div className="story-list">
+          <div className="story-row story-row--head">
+            <div className="story-cell">人物名稱</div>
+            <div className="story-cell">故事標題</div>
+            <div className="story-cell">Tag</div>
+            <div className="story-cell story-actions">操作</div>
+          </div>
+
+          {loadError ? (
+            <div className="story-empty">
+              讀取故事失敗：{loadError}。請確認已登入、email 已驗證，且 Firestore 規則已放行
+              story_gallery_stories。
+            </div>
+          ) : loading && stories.length === 0 ? (
+            <div className="story-empty">載入中…</div>
+          ) : stories.length === 0 ? (
+            <div className="story-empty">還沒有故事，點右上角的「＋」開始新增。</div>
+          ) : (
+            stories.map((story) => (
+              <div
+                className="story-row"
+                key={story.id}
+                onClick={() => story.id && navigate(`/story/${story.id}`)}
+              >
+                <div className="story-cell">{story.personName}</div>
+                <div className="story-cell">
+                  <span className="story-title">{story.storyTitle}</span>
+                  {story.status === "draft" && <span className="draft-badge">草稿</span>}
+                </div>
+                <div className="story-cell">{story.tags.join("、")}</div>
+                <div className="story-cell story-actions">
+                  <div className="row-actions" ref={menuFor === story.id ? menuRef : undefined}>
+                    <button
+                      className="icon-btn"
+                      title="更多操作"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setMenuFor(menuFor === story.id ? null : story.id ?? null);
+                      }}
+                    >
+                      …
+                    </button>
+                    <button
+                      className="icon-btn danger"
+                      title="刪除"
+                      disabled={deletingId === story.id}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        confirmDelete(story);
+                      }}
+                    >
+                      ✕
+                    </button>
+                    {menuFor === story.id && (
+                      <div className="menu-pop">
+                        <button onClick={(event) => { event.stopPropagation(); setMenuFor(null); navigate(`/upload/${story.id}`); }}>
+                          編輯 Edit
+                        </button>
+                        <button onClick={(event) => { event.stopPropagation(); setMenuFor(null); setCommentStory(story); }}>
+                          評論 Comment
+                        </button>
+                        <button onClick={(event) => { event.stopPropagation(); setMenuFor(null); setHistoryStory(story); }}>
+                          歷史 History
+                        </button>
+                      </div>
                     )}
-                  </td>
-                  <td>{story.tags.join("、")}</td>
-                  <td>
-                    <div className="row-actions" ref={menuFor === story.id ? menuRef : undefined}>
-                      <button
-                        className="icon-btn"
-                        title="更多操作"
-                        onClick={() => setMenuFor(menuFor === story.id ? null : story.id ?? null)}
-                      >
-                        …
-                      </button>
-                      <button
-                        className="icon-btn danger"
-                        title="刪除"
-                        disabled={deletingId === story.id}
-                        onClick={() => confirmDelete(story)}
-                      >
-                        ✕
-                      </button>
-                      {menuFor === story.id && (
-                        <div className="menu-pop">
-                          <button onClick={() => { setMenuFor(null); navigate(`/upload/${story.id}`); }}>
-                            編輯 Edit
-                          </button>
-                          <button onClick={() => { setMenuFor(null); setCommentStory(story); }}>
-                            評論 Comment
-                          </button>
-                          <button onClick={() => { setMenuFor(null); setHistoryStory(story); }}>
-                            歷史 History
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
 
         {hasMore && (
           <div style={{ textAlign: "center", marginTop: 20 }}>
             <button
               className="btn btn-secondary"
               disabled={loading}
-              onClick={() => loadPage(activeTags, lastDocId, false)}
+              onClick={() => loadPage(activeTags, searchQuery, lastDocId, false)}
             >
               {loading ? "載入中…" : "載入更多"}
             </button>

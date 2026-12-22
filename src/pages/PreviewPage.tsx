@@ -40,6 +40,7 @@ export function PreviewPage() {
         tags={story.tags}
         content={story.content}
         images={story.images}
+        storyId={story.id}
       />
       <div style={{ marginTop: 24 }}>
         <Link to="/">← 返回首頁</Link>

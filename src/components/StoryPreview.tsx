@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { StoryContent, StoryImage } from "../types";
 import { SEGMENT_KEYS, SEGMENT_LABELS } from "../types";
+import { CommentsPanel } from "./CommentsPanel";
 import { StorageImage } from "./StorageImage";
 
 interface StoryPreviewProps {
@@ -9,6 +10,7 @@ interface StoryPreviewProps {
   tags: string[];
   content: StoryContent;
   images: StoryImage[];
+  storyId?: string;
 }
 
 export function StoryPreview({
@@ -17,13 +19,26 @@ export function StoryPreview({
   tags,
   content,
   images,
+  storyId,
 }: StoryPreviewProps) {
-  const [mode, setMode] = useState<"segmented" | "overview">("segmented");
+  const [mode, setMode] = useState<"segmented" | "overview">("overview");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [contentMinHeight, setContentMinHeight] = useState(0);
+  const overviewRef = useRef<HTMLDivElement | null>(null);
 
   const ordered = [...images].sort((a, b) => a.slot - b.slot);
   const activeImage = ordered[activeIndex];
   const activeSegment = activeImage?.segment ?? SEGMENT_KEYS[activeIndex];
+
+  useLayoutEffect(() => {
+    if (mode !== "overview" || !overviewRef.current) return;
+    const blocks = Array.from(
+      overviewRef.current.querySelectorAll<HTMLElement>(".overview-card-content"),
+    );
+    if (blocks.length === 0) return;
+    const max = Math.max(0, ...blocks.map((block) => block.scrollHeight));
+    setContentMinHeight(max);
+  }, [mode, content, images]);
 
   return (
     <section>
@@ -80,25 +95,36 @@ export function StoryPreview({
           </div>
         </div>
       ) : (
-        <div className="overview-layout">
-          <div className="overview-grid">
+        <div className="overview-layout" ref={overviewRef}>
+          <div className="overview-cards">
             {ordered.map((image) => (
-              <div className="preview-image" key={image.slot}>
-                <StorageImage
-                  path={image.storagePath}
-                  alt={image.description || `圖片 ${image.slot}`}
-                />
+              <div className="overview-card" key={image.slot}>
+                <div className="preview-image">
+                  <StorageImage
+                    path={image.storagePath}
+                    alt={image.description || `圖片 ${image.slot}`}
+                  />
+                </div>
+                <div
+                  className="overview-card-content"
+                  style={{ minHeight: contentMinHeight || undefined }}
+                >
+                  <span className="segment-label">{SEGMENT_LABELS[image.segment]}：</span>
+                  <p>{content[image.segment]}</p>
+                </div>
               </div>
             ))}
           </div>
-          <div className="overview-text">
-            {SEGMENT_KEYS.map((segment) => (
-              <div className="block" key={segment}>
-                <span className="segment-label">{SEGMENT_LABELS[segment]}：</span>
-                <p>{content[segment]}</p>
+          <aside className="overview-side">
+            {storyId ? (
+              <CommentsPanel storyId={storyId} />
+            ) : (
+              <div className="comments-panel">
+                <h3 className="panel-title">評論</h3>
+                <div className="empty-state">歷史版本沒有即時評論</div>
               </div>
-            ))}
-          </div>
+            )}
+          </aside>
         </div>
       )}
     </section>
