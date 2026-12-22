@@ -98,6 +98,7 @@ export function UploadPage() {
   const [toast, setToast] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [originalStory, setOriginalStory] = useState<StoryRecord | null>(null);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const batchInputRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((kind: "success" | "error", text: string) => {
     setToast({ kind, text });
@@ -578,6 +579,35 @@ export function UploadPage() {
       <main className="page">
         <div className="upload-layout">
           <div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 12,
+              }}
+            >
+              <h3 className="panel-title" style={{ margin: 0 }}>圖片上傳</h3>
+              <button
+                className="btn btn-secondary"
+                onClick={() => batchInputRef.current?.click()}
+              >
+                批次選擇四張
+              </button>
+              <input
+                ref={batchInputRef}
+                type="file"
+                multiple
+                accept=".jpg,.jpeg,.png,.webp"
+                hidden
+                onChange={(event) => {
+                  if (event.target.files?.length) {
+                    handleFiles(event.target.files);
+                  }
+                  event.target.value = "";
+                }}
+              />
+            </div>
             <div className="image-grid">
               {images.map((image, index) => {
                 const slot = index + 1;
