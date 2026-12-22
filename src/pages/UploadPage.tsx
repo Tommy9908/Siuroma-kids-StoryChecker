@@ -48,6 +48,9 @@ const EMPTY_CONTENT: StoryContent = {
   ending: "",
 };
 
+const BUILT_IN_EXCEL_NAME = "故事演講家_升小銜接精英班_人物故事寫作進度追蹤表-v4.xlsx";
+const BUILT_IN_EXCEL_PATH = "/data/story-source.xlsx";
+
 interface DraftImage {
   slot: number;
   segment: SegmentKey;
@@ -86,6 +89,8 @@ export function UploadPage() {
   const [newTag, setNewTag] = useState("");
   const [excelFile, setExcelFile] = useState<File | null>(null);
   const [excelFileName, setExcelFileName] = useState("");
+  const [builtInExcel, setBuiltInExcel] = useState(false);
+  const [loadingBuiltInExcel, setLoadingBuiltInExcel] = useState(false);
   const [parseResult, setParseResult] = useState<ExcelParseResult | null>(null);
   const [matchingOpen, setMatchingOpen] = useState(false);
   const [matchedStory, setMatchedStory] = useState<ParsedStory | null>(null);
@@ -128,6 +133,7 @@ export function UploadPage() {
         setSelectedTags(story.tags ?? []);
         setAllTags((prev) => mergeTags(prev, story.tags ?? []));
         setExcelFileName(story.sourceExcel?.fileName ?? "");
+        setBuiltInExcel(story.sourceExcel?.storagePath === BUILT_IN_EXCEL_PATH);
 
         const next: (DraftImage | null)[] = [null, null, null, null];
         for (const image of story.images) {
@@ -325,6 +331,7 @@ export function UploadPage() {
       return;
     }
     try {
+      setBuiltInExcel(false);
       const result = await parseWorkbookFile(file);
       setExcelFile(file);
       setExcelFileName(file.name);
@@ -335,6 +342,31 @@ export function UploadPage() {
       autoMatch(result);
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Excel 無法讀取，請重新上傳");
+    }
+  }
+
+  async function loadBuiltInExcel() {
+    setLoadingBuiltInExcel(true);
+    try {
+      const response = await fetch(import.meta.env.BASE_URL + "data/story-source.xlsx");
+      if (!response.ok) throw new Error("內建 Excel 載入失敗");
+      const blob = await response.blob();
+      const file = new File([blob], BUILT_IN_EXCEL_NAME, {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const result = await parseWorkbookFile(file);
+      setBuiltInExcel(true);
+      setExcelFile(file);
+      setExcelFileName(BUILT_IN_EXCEL_NAME);
+      setParseResult(result);
+      if (result.warnings.length > 0) {
+        showToast("error", `解析完成，但有警告：${result.warnings[0]}`);
+      }
+      autoMatch(result);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "內建 Excel 載入失敗");
+    } finally {
+      setLoadingBuiltInExcel(false);
     }
   }
 
@@ -454,12 +486,18 @@ export function UploadPage() {
       }
 
       let sourceExcel = originalStory?.sourceExcel;
-      if (excelFile) {
+      if (excelFile && !builtInExcel) {
         const uploaded = await uploadExcelIfNeeded(excelFile);
         sourceExcel = {
           fileName: excelFile.name,
           sheetName: parseResult?.usedSheetName ?? "",
           storagePath: uploaded.storagePath,
+        };
+      } else if (builtInExcel && parseResult) {
+        sourceExcel = {
+          fileName: BUILT_IN_EXCEL_NAME,
+          sheetName: parseResult.usedSheetName ?? "",
+          storagePath: BUILT_IN_EXCEL_PATH,
         };
       }
 
@@ -712,12 +750,30 @@ export function UploadPage() {
             </div>
 
             <div className="panel excel-card">
-              <h3 className="panel-title">Excel 上傳</h3>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: 12,
+                }}
+              >
+                <h3 className="panel-title" style={{ margin: 0 }}>Excel 上傳</h3>
+                <button
+                  className="btn btn-secondary"
+                  disabled={loadingBuiltInExcel}
+                  onClick={loadBuiltInExcel}
+                >
+                  {loadingBuiltInExcel ? "載入中…" : "使用內建 Excel"}
+                </button>
+              </div>
               {excelFileName ? (
                 <div className="excel-status">
                   <div>
                     <strong>{excelFileName}</strong>
-                    <div style={{ color: "var(--success)" }}>上傳成功</div>
+                    <div style={{ color: "var(--success)" }}>
+                      {builtInExcel ? "內建 Excel" : "上傳成功"}
+                    </div>
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
                     <button
@@ -731,6 +787,7 @@ export function UploadPage() {
                       onClick={() => {
                         setExcelFile(null);
                         setExcelFileName("");
+                        setBuiltInExcel(false);
                         setParseResult(null);
                         setMatchedStory(null);
                         setOriginalStory((prev) =>

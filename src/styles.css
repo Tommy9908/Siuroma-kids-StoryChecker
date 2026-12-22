@@ -552,6 +552,13 @@ button {
   margin-top: 4px;
 }
 
+.preview-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .mode-switch {
   display: flex;
   padding: 4px;

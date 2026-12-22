@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { StoryContent, StoryImage } from "../types";
 import { SEGMENT_KEYS, SEGMENT_LABELS } from "../types";
 import { CommentsPanel } from "./CommentsPanel";
@@ -11,6 +12,7 @@ interface StoryPreviewProps {
   content: StoryContent;
   images: StoryImage[];
   storyId?: string;
+  actions?: ReactNode;
 }
 
 export function StoryPreview({
@@ -20,6 +22,7 @@ export function StoryPreview({
   content,
   images,
   storyId,
+  actions,
 }: StoryPreviewProps) {
   const [mode, setMode] = useState<"segmented" | "overview">("overview");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -50,19 +53,22 @@ export function StoryPreview({
             {tags.length > 0 ? `・${tags.join("、")}` : ""}
           </div>
         </div>
-        <div className="mode-switch">
-          <button
-            className={mode === "segmented" ? "active" : ""}
-            onClick={() => setMode("segmented")}
-          >
-            分段式
-          </button>
-          <button
-            className={mode === "overview" ? "active" : ""}
-            onClick={() => setMode("overview")}
-          >
-            一覽式
-          </button>
+        <div className="preview-head-right">
+          {actions}
+          <div className="mode-switch">
+            <button
+              className={mode === "segmented" ? "active" : ""}
+              onClick={() => setMode("segmented")}
+            >
+              分段式
+            </button>
+            <button
+              className={mode === "overview" ? "active" : ""}
+              onClick={() => setMode("overview")}
+            >
+              一覽式
+            </button>
+          </div>
         </div>
       </div>
 
