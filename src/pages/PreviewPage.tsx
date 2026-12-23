@@ -65,6 +65,7 @@ export function PreviewPage() {
         content={story.content}
         images={story.images}
         storyId={story.id}
+        onBack={() => navigate("/")}
         actions={
           <>
             <button className="btn btn-ghost" onClick={() => navigate(`/upload/${story.id}`)}>
@@ -79,9 +80,6 @@ export function PreviewPage() {
           </>
         }
       />
-      <div style={{ marginTop: 24 }}>
-        <Link to="/">← 返回首頁</Link>
-      </div>
       {historyOpen && story && (
         <HistoryModal story={story} onClose={() => setHistoryOpen(false)} />
       )}

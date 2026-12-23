@@ -21,6 +21,7 @@ export function HomePage() {
   const [allTags, setAllTags] = useState<string[]>([]);
   const [activeTags, setActiveTags] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [onlyUnresolved, setOnlyUnresolved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -45,13 +46,14 @@ export function HomePage() {
     async (
       tags: string[],
       search: string,
+      onlyUnresolved: boolean,
       startAfterId: string | null,
       replace: boolean,
     ) => {
       setLoading(true);
       try {
         const query = search.trim().toLowerCase();
-        if (tags.length === 0 && !query) {
+        if (tags.length === 0 && !query && !onlyUnresolved) {
           const page: StoryPage = await fetchStoriesPage(20, startAfterId);
           setStories((prev) => (replace ? page.stories : [...prev, ...page.stories]));
           setLastDocId(page.lastDocId);
@@ -64,6 +66,9 @@ export function HomePage() {
                 story.personName.toLowerCase().includes(query) ||
                 story.storyTitle.toLowerCase().includes(query),
             );
+          }
+          if (onlyUnresolved) {
+            all = all.filter((story) => story.hasUncheckedComments === true);
           }
           setStories(all);
           setLastDocId(null);
@@ -82,8 +87,8 @@ export function HomePage() {
   );
 
   useEffect(() => {
-    loadPage(activeTags, searchQuery, null, true);
-  }, [activeTags, searchQuery, loadPage]);
+    loadPage(activeTags, searchQuery, onlyUnresolved, null, true);
+  }, [activeTags, searchQuery, onlyUnresolved, loadPage]);
 
   useEffect(() => {
     function closeMenu(event: MouseEvent) {
@@ -143,6 +148,12 @@ export function HomePage() {
               清除
             </button>
           )}
+          <button
+            className={`pill${onlyUnresolved ? " active" : ""}`}
+            onClick={() => setOnlyUnresolved((value) => !value)}
+          >
+            有評論未解決
+          </button>
         </div>
 
         {allTags.length > 0 && (
@@ -245,7 +256,7 @@ export function HomePage() {
             <button
               className="btn btn-secondary"
               disabled={loading}
-              onClick={() => loadPage(activeTags, searchQuery, lastDocId, false)}
+              onClick={() => loadPage(activeTags, searchQuery, onlyUnresolved, lastDocId, false)}
             >
               {loading ? "載入中…" : "載入更多"}
             </button>

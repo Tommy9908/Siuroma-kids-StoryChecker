@@ -13,6 +13,7 @@ interface StoryPreviewProps {
   images: StoryImage[];
   storyId?: string;
   actions?: ReactNode;
+  onBack?: () => void;
 }
 
 export function StoryPreview({
@@ -23,6 +24,7 @@ export function StoryPreview({
   images,
   storyId,
   actions,
+  onBack,
 }: StoryPreviewProps) {
   const [mode, setMode] = useState<"segmented" | "overview">("overview");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -46,11 +48,18 @@ export function StoryPreview({
   return (
     <section>
       <div className="preview-head">
-        <div>
-          <h2>{storyTitle}</h2>
-          <div className="preview-meta">
-            {personName}
-            {tags.length > 0 ? `・${tags.join("、")}` : ""}
+        <div className="preview-title-block">
+          {onBack && (
+            <button className="back-btn" onClick={onBack} title="返回首頁" aria-label="返回首頁">
+              ←
+            </button>
+          )}
+          <div>
+            <h2>{storyTitle}</h2>
+            <div className="preview-meta">
+              {personName}
+              {tags.length > 0 ? `・${tags.join("、")}` : ""}
+            </div>
           </div>
         </div>
         <div className="preview-head-right">

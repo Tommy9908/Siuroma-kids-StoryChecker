@@ -544,6 +544,31 @@ button {
   margin-bottom: 20px;
 }
 
+.preview-title-block {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.back-btn {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  margin-top: 2px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.back-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .preview-head h2 {
   margin: 0;
 }
