@@ -17,6 +17,10 @@ function normalizeHeaderText(value: string): string {
   return value.replace(/[\s\u00a0]/g, "").toLowerCase();
 }
 
+function includesAny(text: string, words: string[]): boolean {
+  return words.some((word) => text.includes(word));
+}
+
 interface HeaderInfo {
   rowIndex: number;
   personCol: number;
@@ -37,12 +41,34 @@ function findHeader(rows: string[][]): HeaderInfo | null {
     row.forEach((raw, col) => {
       const text = normalizeHeaderText(raw);
       if (!text) return;
-      if (personCol === -1 && (text.includes("人物名稱") || text.includes("人物名称") || text === "人物")) {
+      if (
+        personCol === -1 &&
+        includesAny(text, [
+          "人物名稱",
+          "人物名称",
+          "主題",
+          "主题",
+          "角色",
+          "語速",
+          "语速",
+          "對應字詞",
+          "对应字词",
+          "引導大人",
+          "引导大人",
+          "核心工具",
+        ])
+      ) {
         personCol = col;
       }
       if (
         titleCol === -1 &&
-        (text.includes("故事標題") || text.includes("故事标题") || text === "標題" || text === "标题")
+        includesAny(text, [
+          "故事標題",
+          "故事标题",
+          "故事重點",
+          "故事重点",
+          "故事主题",
+        ])
       ) {
         titleCol = col;
       }
@@ -54,7 +80,25 @@ function findHeader(rows: string[][]): HeaderInfo | null {
       }
       if (
         categoryCol === -1 &&
-        (text.includes("細分類別") || text.includes("细分类别") || text.includes("分類") || text.includes("分类") || text.includes("類別") || text.includes("类别"))
+        includesAny(text, [
+          "細分類別",
+          "细分类别",
+          "分類",
+          "分类",
+          "類別",
+          "类别",
+          "課題",
+          "课题",
+          "類型",
+          "类型",
+          "堂數",
+          "堂数",
+          "課程",
+          "课程",
+          "標點符號",
+          "标点符号",
+          "部首",
+        ])
       ) {
         categoryCol = col;
       }
@@ -111,7 +155,6 @@ function parseSheet(
   const rows = rawRows.map((row) => row.map((cell) => cellText(cell)));
   const header = findHeader(rows);
   if (!header) {
-    warnings.push(`工作表「${sheetName}」找不到包含「人物名稱 / 故事標題 / 起承轉合」的 Header。`);
     return [];
   }
 
@@ -169,8 +212,28 @@ function parseSheet(
     if (person) currentPerson = person;
     if (category) currentCategory = category;
 
-    if (title) {
-      finalize();
+    const parsed = content ? parseSegment(content) : null;
+
+    if (!current && !title && !parsed && !person) {
+      continue;
+    }
+
+    if (current) {
+      const titleStartsNewStory =
+        Boolean(title) && Boolean(current.storyTitle) && title !== current.storyTitle;
+      const startStartsNewStory =
+        parsed?.segment === "start" && Boolean(current.segments.start);
+      const personStartsNewStory =
+        Boolean(person) &&
+        current.personName !== person &&
+        Object.keys(current.segments).length > 0;
+
+      if (titleStartsNewStory || startStartsNewStory || personStartsNewStory) {
+        finalize();
+      }
+    }
+
+    if (!current) {
       current = {
         personName: currentPerson,
         storyTitle: title,
@@ -178,24 +241,21 @@ function parseSheet(
         segments: {},
         firstRow: rowIndex + 1,
       };
+    } else if (title && !current.storyTitle) {
+      current.storyTitle = title;
     }
 
-    if (!current) continue;
-
-    if (content) {
-      const parsed = parseSegment(content);
-      if (parsed) {
-        if (current.segments[parsed.segment]) {
-          warnings.push(
-            `「${current.personName} / ${current.storyTitle}」重複出現段落「${parsed.segment}」。`,
-          );
-        }
-        current.segments[parsed.segment] = parsed.body;
-      } else {
+    if (parsed) {
+      if (current.segments[parsed.segment]) {
         warnings.push(
-          `「${current.personName} / ${current.storyTitle}」有無法辨識的段落文字（第 ${rowIndex + 1} 行），已略過。`,
+          `「${current.personName} / ${current.storyTitle || "（未命名）"}」重複出現段落「${parsed.segment}」。`,
         );
       }
+      current.segments[parsed.segment] = parsed.body;
+    } else if (content) {
+      warnings.push(
+        `「${current.personName} / ${current.storyTitle || "（未命名）"}」有無法辨識的段落文字（第 ${rowIndex + 1} 行），已略過。`,
+      );
     }
   }
   finalize();
