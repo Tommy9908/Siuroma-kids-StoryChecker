@@ -187,6 +187,21 @@ export async function setStoryChecked(
   await updateDoc(doc(db, STORIES_COLLECTION, storyId), { checked });
 }
 
+export async function hasUncheckedComment(storyId: string): Promise<boolean> {
+  const historyRef = collection(db, STORIES_COLLECTION, storyId, "history");
+  const snapshot = await getDocs(query(historyRef, where("type", "==", "COMMENT")));
+  return snapshot.docs.some((item) => item.data().checked !== true);
+}
+
+export async function setStoryUncheckedFlagOnly(
+  storyId: string,
+  value: boolean,
+): Promise<void> {
+  await updateDoc(doc(db, STORIES_COLLECTION, storyId), {
+    hasUncheckedComments: value,
+  });
+}
+
 export async function listHistory(storyId: string): Promise<HistoryRecord[]> {
   const historyRef = collection(db, STORIES_COLLECTION, storyId, "history");
   const snapshot = await getDocs(query(historyRef, orderBy("createdAt", "desc")));

@@ -5,6 +5,7 @@ import {
   deleteHistoryEvent,
   listHistory,
   setStoryHasUncheckedComments,
+  setStoryUncheckedFlagOnly,
   updateHistoryChecked,
 } from "../services/firestoreService";
 import { ADMIN_EMAIL } from "../firebase";
@@ -29,7 +30,11 @@ export function CommentsPanel({ storyId }: { storyId: string }) {
   async function loadComments() {
     try {
       const records = await listHistory(storyId);
-      setComments(records.filter((item) => item.type === "COMMENT"));
+      const list = records.filter((item) => item.type === "COMMENT");
+      setComments(list);
+      setStoryUncheckedFlagOnly(storyId, list.some((item) => !item.checked)).catch(
+        () => undefined,
+      );
     } catch {
       setComments([]);
     }

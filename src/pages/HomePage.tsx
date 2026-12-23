@@ -6,6 +6,8 @@ import {
   fetchStoriesByTags,
   fetchStoriesPage,
   getTags,
+  hasUncheckedComment,
+  setStoryUncheckedFlagOnly,
   type StoryPage,
 } from "../services/firestoreService";
 import { deleteStoryFully } from "../services/firestoreService";
@@ -13,6 +15,23 @@ import { deleteStoryImages } from "../services/storageService";
 import type { StoryRecord } from "../types";
 import { CommentModal } from "../components/CommentModal";
 import { HistoryModal } from "../components/HistoryModal";
+
+async function resolveUncheckedFlags(
+  stories: StoryRecord[],
+): Promise<StoryRecord[]> {
+  return Promise.all(
+    stories.map(async (story) => {
+      if (story.hasUncheckedComments !== undefined || !story.id) return story;
+      try {
+        const has = await hasUncheckedComment(story.id);
+        await setStoryUncheckedFlagOnly(story.id, has);
+        return { ...story, hasUncheckedComments: has };
+      } catch {
+        return story;
+      }
+    }),
+  );
+}
 
 export function HomePage() {
   const { signOut } = useAuth();
@@ -56,7 +75,8 @@ export function HomePage() {
         if (tags.length === 0 && !query && !onlyUnresolved) {
           const startAfterId = pageStartsRef.current[pageNumber - 1] ?? null;
           const page: StoryPage = await fetchStoriesPage(20, startAfterId);
-          setStories(page.stories);
+          const resolved = await resolveUncheckedFlags(page.stories);
+          setStories(resolved);
           setHasMore(page.hasMore);
           if (pageStartsRef.current.length === pageNumber) {
             pageStartsRef.current.push(page.lastDocId);
@@ -73,6 +93,7 @@ export function HomePage() {
           if (onlyUnresolved) {
             all = all.filter((story) => story.hasUncheckedComments === true);
           }
+          all = await resolveUncheckedFlags(all);
           setStories(all);
           setHasMore(false);
         }
