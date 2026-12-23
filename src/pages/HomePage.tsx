@@ -184,7 +184,7 @@ export function HomePage() {
           ) : (
             stories.map((story) => (
               <div
-                className="story-row"
+                className={`story-row${menuFor === story.id ? " menu-open" : ""}`}
                 key={story.id}
                 onClick={() => story.id && navigate(`/story/${story.id}`)}
               >
