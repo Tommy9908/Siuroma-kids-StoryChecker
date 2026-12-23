@@ -160,6 +160,26 @@ button {
   background: #932f20;
 }
 
+.btn-check {
+  background: #fff;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.btn-check:hover {
+  background: var(--bg-warm);
+}
+
+.btn-check.checked {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+
+.btn-check.checked:hover {
+  background: #3f6b43;
+}
+
 .btn-block {
   width: 100%;
 }
@@ -901,6 +921,7 @@ button {
   z-index: 100;
   pointer-events: none;
   transform: translate(-50%, -50%);
+  animation: checkedFlash 1s ease forwards;
 }
 
 .center-flash span {
@@ -912,6 +933,24 @@ button {
   color: #555;
   font-size: 18px;
   font-weight: 700;
+}
+
+@keyframes checkedFlash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.98);
+  }
 }
 
 .timeline {
@@ -1046,6 +1085,14 @@ button {
   box-shadow: none;
 }
 
+.story-row.unchecked {
+  background: #fdecea;
+}
+
+.story-row.checked {
+  background: #e8f5e9;
+}
+
 .story-cell {
   min-width: 0;
 }
@@ -1079,6 +1126,19 @@ button {
   background: var(--card);
   border: 1px dashed var(--line);
   border-radius: 14px;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.pagination-current {
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .spinner {

@@ -25,13 +25,14 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
-  const [lastDocId, setLastDocId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [commentStory, setCommentStory] = useState<StoryRecord | null>(null);
   const [historyStory, setHistoryStory] = useState<StoryRecord | null>(null);
   const [toast, setToast] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const pageStartsRef = useRef<Array<string | null>>([null]);
 
   const showToast = useCallback((kind: "success" | "error", text: string) => {
     setToast({ kind, text });
@@ -47,17 +48,19 @@ export function HomePage() {
       tags: string[],
       search: string,
       onlyUnresolved: boolean,
-      startAfterId: string | null,
-      replace: boolean,
+      pageNumber: number,
     ) => {
       setLoading(true);
       try {
         const query = search.trim().toLowerCase();
         if (tags.length === 0 && !query && !onlyUnresolved) {
+          const startAfterId = pageStartsRef.current[pageNumber - 1] ?? null;
           const page: StoryPage = await fetchStoriesPage(20, startAfterId);
-          setStories((prev) => (replace ? page.stories : [...prev, ...page.stories]));
-          setLastDocId(page.lastDocId);
+          setStories(page.stories);
           setHasMore(page.hasMore);
+          if (pageStartsRef.current.length === pageNumber) {
+            pageStartsRef.current.push(page.lastDocId);
+          }
         } else {
           let all = await fetchStoriesByTags(tags);
           if (query) {
@@ -71,7 +74,6 @@ export function HomePage() {
             all = all.filter((story) => story.hasUncheckedComments === true);
           }
           setStories(all);
-          setLastDocId(null);
           setHasMore(false);
         }
         setLoadError(null);
@@ -87,8 +89,15 @@ export function HomePage() {
   );
 
   useEffect(() => {
-    loadPage(activeTags, searchQuery, onlyUnresolved, null, true);
+    pageStartsRef.current = [null];
+    setPage(1);
+    loadPage(activeTags, searchQuery, onlyUnresolved, 1);
   }, [activeTags, searchQuery, onlyUnresolved, loadPage]);
+
+  function goToPage(nextPage: number) {
+    setPage(nextPage);
+    loadPage(activeTags, searchQuery, onlyUnresolved, nextPage);
+  }
 
   useEffect(() => {
     function closeMenu(event: MouseEvent) {
@@ -145,7 +154,7 @@ export function HomePage() {
           />
           {searchQuery && (
             <button className="btn btn-ghost" onClick={() => setSearchQuery("")}>
-              清除
+              X
             </button>
           )}
           <button
@@ -177,9 +186,9 @@ export function HomePage() {
 
         <div className="story-list">
           <div className="story-row story-row--head">
-            <div className="story-cell">人物名稱</div>
+            <div className="story-cell">名稱</div>
             <div className="story-cell">故事標題</div>
-            <div className="story-cell">Tag</div>
+            <div className="story-cell">標籤</div>
             <div className="story-cell story-actions">操作</div>
           </div>
 
@@ -195,7 +204,7 @@ export function HomePage() {
           ) : (
             stories.map((story) => (
               <div
-                className={`story-row${menuFor === story.id ? " menu-open" : ""}`}
+                className={`story-row${story.checked ? " checked" : " unchecked"}${menuFor === story.id ? " menu-open" : ""}`}
                 key={story.id}
                 onClick={() => story.id && navigate(`/story/${story.id}`)}
               >
@@ -251,14 +260,22 @@ export function HomePage() {
           )}
         </div>
 
-        {hasMore && (
-          <div style={{ textAlign: "center", marginTop: 20 }}>
+        {activeTags.length === 0 && !searchQuery.trim() && !onlyUnresolved && (
+          <div className="pagination">
             <button
               className="btn btn-secondary"
-              disabled={loading}
-              onClick={() => loadPage(activeTags, searchQuery, onlyUnresolved, lastDocId, false)}
+              disabled={loading || page <= 1}
+              onClick={() => goToPage(page - 1)}
             >
-              {loading ? "載入中…" : "載入更多"}
+              上一頁
+            </button>
+            <span className="pagination-current">第 {page} 頁</span>
+            <button
+              className="btn btn-secondary"
+              disabled={loading || !hasMore}
+              onClick={() => goToPage(page + 1)}
+            >
+              下一頁
             </button>
           </div>
         )}

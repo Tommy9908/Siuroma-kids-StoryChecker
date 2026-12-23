@@ -180,6 +180,13 @@ export async function setStoryHasUncheckedComments(
   });
 }
 
+export async function setStoryChecked(
+  storyId: string,
+  checked: boolean,
+): Promise<void> {
+  await updateDoc(doc(db, STORIES_COLLECTION, storyId), { checked });
+}
+
 export async function listHistory(storyId: string): Promise<HistoryRecord[]> {
   const historyRef = collection(db, STORIES_COLLECTION, storyId, "history");
   const snapshot = await getDocs(query(historyRef, orderBy("createdAt", "desc")));

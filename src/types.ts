@@ -55,6 +55,7 @@ export interface StoryRecord {
   version: number;
   isDeleted: boolean;
   hasUncheckedComments?: boolean;
+  checked?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
   createdBy: string;

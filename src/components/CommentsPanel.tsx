@@ -38,7 +38,7 @@ export function CommentsPanel({ storyId }: { storyId: string }) {
   function showCheckedFlash() {
     setCheckedFlash(true);
     if (flashTimer.current) window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setCheckedFlash(false), 200);
+    flashTimer.current = window.setTimeout(() => setCheckedFlash(false), 1000);
   }
 
   async function submit(event: FormEvent) {

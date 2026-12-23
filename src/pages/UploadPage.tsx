@@ -513,6 +513,7 @@ export function UploadPage() {
         status,
         version: newVersion,
         isDeleted: false,
+        checked: false,
         updatedAt: now,
         updatedBy: adminEmail,
       };
