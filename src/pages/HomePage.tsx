@@ -188,6 +188,9 @@ export function HomePage() {
                 key={story.id}
                 onClick={() => story.id && navigate(`/story/${story.id}`)}
               >
+                {story.hasUncheckedComments && (
+                  <span className="unchecked-badge" title="該故事有評論未檢查">!</span>
+                )}
                 <div className="story-cell">{story.personName}</div>
                 <div className="story-cell">
                   <span className="story-title">{story.storyTitle}</span>

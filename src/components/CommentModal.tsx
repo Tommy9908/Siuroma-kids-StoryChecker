@@ -3,7 +3,7 @@ import { serverTimestamp } from "firebase/firestore";
 import {
   addHistory,
   listHistory,
-  touchStoryUpdatedAt,
+  setStoryHasUncheckedComments,
 } from "../services/firestoreService";
 import type { HistoryRecord, StoryRecord } from "../types";
 
@@ -40,10 +40,11 @@ export function CommentModal({
         type: "COMMENT",
         summary: `評論了：${text.trim()}`,
         comment: text.trim(),
+        checked: false,
         createdAt: serverTimestamp(),
         createdBy: adminEmail,
       });
-      await touchStoryUpdatedAt(story.id);
+      await setStoryHasUncheckedComments(story.id, true);
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "送出評論失敗");

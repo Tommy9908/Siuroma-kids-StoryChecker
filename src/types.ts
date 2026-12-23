@@ -54,6 +54,7 @@ export interface StoryRecord {
   status: StoryStatus;
   version: number;
   isDeleted: boolean;
+  hasUncheckedComments?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
   createdBy: string;
@@ -78,6 +79,7 @@ export interface HistoryRecord {
   summary: string;
   changedFields?: string[];
   comment?: string;
+  checked?: boolean;
   snapshot?: StorySnapshot;
   createdAt?: unknown;
   createdBy: string;

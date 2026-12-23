@@ -1,9 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { serverTimestamp } from "firebase/firestore";
 import {
   addHistory,
+  deleteHistoryEvent,
   listHistory,
-  touchStoryUpdatedAt,
+  setStoryHasUncheckedComments,
+  updateHistoryChecked,
 } from "../services/firestoreService";
 import { ADMIN_EMAIL } from "../firebase";
 import { formatTime } from "./CommentModal";
@@ -14,9 +16,14 @@ export function CommentsPanel({ storyId }: { storyId: string }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checkedFlash, setCheckedFlash] = useState(false);
+  const flashTimer = useRef<number | null>(null);
 
   useEffect(() => {
     loadComments();
+    return () => {
+      if (flashTimer.current) window.clearTimeout(flashTimer.current);
+    };
   }, [storyId]);
 
   async function loadComments() {
@@ -26,6 +33,12 @@ export function CommentsPanel({ storyId }: { storyId: string }) {
     } catch {
       setComments([]);
     }
+  }
+
+  function showCheckedFlash() {
+    setCheckedFlash(true);
+    if (flashTimer.current) window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setCheckedFlash(false), 200);
   }
 
   async function submit(event: FormEvent) {
@@ -39,14 +52,53 @@ export function CommentsPanel({ storyId }: { storyId: string }) {
         type: "COMMENT",
         summary: `評論了：${value}`,
         comment: value,
+        checked: false,
         createdAt: serverTimestamp(),
         createdBy: ADMIN_EMAIL,
       });
-      await touchStoryUpdatedAt(storyId);
+      await setStoryHasUncheckedComments(storyId, true);
       setText("");
       await loadComments();
     } catch (err) {
       setError(err instanceof Error ? err.message : "送出評論失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleCheck(comment: HistoryRecord) {
+    if (!comment.id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = !comment.checked;
+      await updateHistoryChecked(storyId, comment.id, next);
+      const records = await listHistory(storyId);
+      const list = records.filter((item) => item.type === "COMMENT");
+      setComments(list);
+      await setStoryHasUncheckedComments(storyId, list.some((item) => !item.checked));
+      if (next) showCheckedFlash();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更新 Checked 狀態失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteComment(comment: HistoryRecord) {
+    if (!comment.id) return;
+    const ok = window.confirm("確定要刪除這條評論嗎？");
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteHistoryEvent(storyId, comment.id);
+      const records = await listHistory(storyId);
+      const list = records.filter((item) => item.type === "COMMENT");
+      setComments(list);
+      await setStoryHasUncheckedComments(storyId, list.some((item) => !item.checked));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "刪除評論失敗");
     } finally {
       setBusy(false);
     }
@@ -60,9 +112,35 @@ export function CommentsPanel({ storyId }: { storyId: string }) {
           <div className="empty-state">還沒有評論</div>
         ) : (
           comments.map((comment) => (
-            <div className="comment-item" key={comment.id}>
-              <div>{comment.comment}</div>
-              <div className="time">{formatTime(comment.createdAt)}</div>
+            <div
+              className={`comment-item${comment.checked ? " checked" : ""}`}
+              key={comment.id}
+            >
+              <div className="comment-actions">
+                <button
+                  className="comment-delete"
+                  title="刪除評論"
+                  disabled={busy}
+                  onClick={() => deleteComment(comment)}
+                >
+                  ✕
+                </button>
+                <button
+                  className="comment-check"
+                  title={comment.checked ? "已 Checked" : "標記為 Checked"}
+                  disabled={busy}
+                  onClick={() => toggleCheck(comment)}
+                >
+                  {comment.checked ? "✓" : ""}
+                </button>
+              </div>
+              <div className="comment-text">{comment.comment}</div>
+              <div className="comment-meta">
+                <span className="time">{formatTime(comment.createdAt)}</span>
+                <span className={`comment-state ${comment.checked ? "checked" : "unchecked"}`}>
+                  {comment.checked ? "Checked" : "UnChecked"}
+                </span>
+              </div>
             </div>
           ))
         )}
@@ -81,6 +159,12 @@ export function CommentsPanel({ storyId }: { storyId: string }) {
           {busy ? "送出中…" : "Submit"}
         </button>
       </form>
+
+      {checkedFlash && (
+        <div className="center-flash">
+          <span>✅️ Checked</span>
+        </div>
+      )}
     </div>
   );
 }

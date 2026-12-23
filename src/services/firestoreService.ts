@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -150,6 +151,33 @@ export async function addHistory(
 ): Promise<void> {
   const historyRef = collection(db, STORIES_COLLECTION, storyId, "history");
   await addDoc(historyRef, event);
+}
+
+export async function updateHistoryChecked(
+  storyId: string,
+  eventId: string,
+  checked: boolean,
+): Promise<void> {
+  await updateDoc(doc(db, STORIES_COLLECTION, storyId, "history", eventId), {
+    checked,
+  });
+}
+
+export async function deleteHistoryEvent(
+  storyId: string,
+  eventId: string,
+): Promise<void> {
+  await deleteDoc(doc(db, STORIES_COLLECTION, storyId, "history", eventId));
+}
+
+export async function setStoryHasUncheckedComments(
+  storyId: string,
+  hasUnchecked: boolean,
+): Promise<void> {
+  await updateDoc(doc(db, STORIES_COLLECTION, storyId), {
+    hasUncheckedComments: hasUnchecked,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export async function listHistory(storyId: string): Promise<HistoryRecord[]> {
