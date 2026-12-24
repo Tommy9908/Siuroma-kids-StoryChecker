@@ -5,10 +5,12 @@ import { StoryPreview } from "../components/StoryPreview";
 import {
   deleteStoryFully,
   getStory,
+  publishStory,
   setStoryChecked,
 } from "../services/firestoreService";
 import { deleteStoryImages } from "../services/storageService";
 import type { StoryRecord } from "../types";
+import { isStoryPublishable } from "../lib/validation";
 
 export function PreviewPage() {
   const { storyId } = useParams<{ storyId: string }>();
@@ -18,6 +20,7 @@ export function PreviewPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,6 +69,24 @@ export function PreviewPage() {
     }
   }
 
+  async function publishDraft() {
+    if (!story?.id) return;
+    if (!isStoryPublishable(story)) {
+      setActionError("這個故事內容不完整（需要四張圖片和起承轉合），無法發佈");
+      return;
+    }
+    setPublishing(true);
+    setActionError(null);
+    try {
+      await publishStory(story.id);
+      setStory((prev) => (prev ? { ...prev, status: "published" } : prev));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "發佈失敗");
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   if (error) {
     return (
       <main className="story-preview-page">
@@ -92,6 +113,15 @@ export function PreviewPage() {
         onBack={() => navigate("/")}
         actions={
           <>
+            {story.status === "draft" && (
+              <button
+                className="btn btn-secondary"
+                disabled={publishing}
+                onClick={publishDraft}
+              >
+                {publishing ? "發佈中…" : "發佈"}
+              </button>
+            )}
             <button className="btn btn-secondary" onClick={() => navigate(`/upload/${story.id}`)}>
               編輯
             </button>

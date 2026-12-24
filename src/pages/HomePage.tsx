@@ -7,12 +7,14 @@ import {
   fetchStoriesPage,
   getTags,
   hasUncheckedComment,
+  publishStory,
   setStoryUncheckedFlagOnly,
   type StoryPage,
 } from "../services/firestoreService";
 import { deleteStoryFully } from "../services/firestoreService";
 import { deleteStoryImages } from "../services/storageService";
 import type { StoryRecord } from "../types";
+import { isStoryPublishable } from "../lib/validation";
 import { CommentModal } from "../components/CommentModal";
 import { HistoryModal } from "../components/HistoryModal";
 
@@ -41,6 +43,7 @@ export function HomePage() {
   const [activeTags, setActiveTags] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [onlyUnresolved, setOnlyUnresolved] = useState(false);
+  const [checkFilter, setCheckFilter] = useState<"all" | "checked" | "unchecked">("all");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -67,12 +70,13 @@ export function HomePage() {
       tags: string[],
       search: string,
       onlyUnresolved: boolean,
+      checkFilter: "all" | "checked" | "unchecked",
       pageNumber: number,
     ) => {
       setLoading(true);
       try {
         const query = search.trim().toLowerCase();
-        if (tags.length === 0 && !query && !onlyUnresolved) {
+        if (tags.length === 0 && !query && !onlyUnresolved && checkFilter === "all") {
           const startAfterId = pageStartsRef.current[pageNumber - 1] ?? null;
           const page: StoryPage = await fetchStoriesPage(20, startAfterId);
           const resolved = await resolveUncheckedFlags(page.stories);
@@ -93,6 +97,11 @@ export function HomePage() {
           if (onlyUnresolved) {
             all = all.filter((story) => story.hasUncheckedComments === true);
           }
+          if (checkFilter === "checked") {
+            all = all.filter((story) => story.checked === true);
+          } else if (checkFilter === "unchecked") {
+            all = all.filter((story) => story.checked !== true);
+          }
           all = await resolveUncheckedFlags(all);
           setStories(all);
           setHasMore(false);
@@ -112,12 +121,12 @@ export function HomePage() {
   useEffect(() => {
     pageStartsRef.current = [null];
     setPage(1);
-    loadPage(activeTags, searchQuery, onlyUnresolved, 1);
-  }, [activeTags, searchQuery, onlyUnresolved, loadPage]);
+    loadPage(activeTags, searchQuery, onlyUnresolved, checkFilter, 1);
+  }, [activeTags, searchQuery, onlyUnresolved, checkFilter, loadPage]);
 
   function goToPage(nextPage: number) {
     setPage(nextPage);
-    loadPage(activeTags, searchQuery, onlyUnresolved, nextPage);
+    loadPage(activeTags, searchQuery, onlyUnresolved, checkFilter, nextPage);
   }
 
   useEffect(() => {
@@ -134,6 +143,10 @@ export function HomePage() {
     setActiveTags((prev) =>
       prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
     );
+  }
+
+  function toggleCheckFilter(value: "checked" | "unchecked") {
+    setCheckFilter((prev) => (prev === value ? "all" : value));
   }
 
   async function confirmDelete(story: StoryRecord) {
@@ -154,6 +167,28 @@ export function HomePage() {
     }
   }
 
+  async function publishDraft(story: StoryRecord) {
+    if (!story.id) return;
+    if (!isStoryPublishable(story)) {
+      showToast("error", "這個故事內容不完整（需要四張圖片和起承轉合），無法發佈");
+      setMenuFor(null);
+      return;
+    }
+    try {
+      await publishStory(story.id);
+      setStories((prev) =>
+        prev.map((item) =>
+          item.id === story.id ? { ...item, status: "published" } : item,
+        ),
+      );
+      showToast("success", "已發佈為正式故事");
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "發佈失敗");
+    } finally {
+      setMenuFor(null);
+    }
+  }
+
   return (
     <>
       <header className="app-header">
@@ -165,45 +200,65 @@ export function HomePage() {
       </header>
 
       <main className="page">
-        <div className="search-row">
-          <input
-            className="search-input"
-            type="search"
-            placeholder="搜尋人物名稱或故事標題..."
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-          />
-          {searchQuery && (
-            <button className="btn btn-ghost" onClick={() => setSearchQuery("")}>
-              X
-            </button>
-          )}
-          <button
-            className={`pill${onlyUnresolved ? " active" : ""}`}
-            onClick={() => setOnlyUnresolved((value) => !value)}
-          >
-            有評論未解決
-          </button>
-        </div>
-
-        {allTags.length > 0 && (
-          <div className="tag-filter-row">
-            {allTags.map((tag) => (
-              <button
-                key={tag}
-                className={`pill${activeTags.includes(tag) ? " active" : ""}`}
-                onClick={() => toggleTag(tag)}
-              >
-                {tag}
-              </button>
-            ))}
-            {activeTags.length > 0 && (
-              <button className="pill" onClick={() => setActiveTags([])}>
-                清除篩選
+        <div className="filter-bar">
+          <div className="filter-group">
+            <span className="filter-label">搜尋</span>
+            <input
+              className="search-input"
+              type="search"
+              placeholder="搜尋人物名稱或故事標題..."
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+            {searchQuery && (
+              <button className="btn btn-ghost" onClick={() => setSearchQuery("")}>
+                X
               </button>
             )}
           </div>
-        )}
+
+          <div className="filter-group">
+            <span className="filter-label">故事狀態</span>
+            <button
+              className={`pill${onlyUnresolved ? " active" : ""}`}
+              onClick={() => setOnlyUnresolved((value) => !value)}
+            >
+              有評論未解決
+            </button>
+            <button
+              className={`pill${checkFilter === "checked" ? " active" : ""}`}
+              onClick={() => toggleCheckFilter("checked")}
+            >
+              已檢查的故事
+            </button>
+            <button
+              className={`pill${checkFilter === "unchecked" ? " active" : ""}`}
+              onClick={() => toggleCheckFilter("unchecked")}
+            >
+              未檢查的故事
+            </button>
+          </div>
+
+          {allTags.length > 0 && (
+            <div className="filter-group filter-group--tags">
+              <span className="filter-label">Tag</span>
+              {allTags.map((tag) => (
+                <button
+                  key={tag}
+                  className={`pill${activeTags.includes(tag) ? " active" : ""}`}
+                  onClick={() => toggleTag(tag)}
+                >
+                  {tag}
+                </button>
+              ))}
+              {activeTags.length > 0 && (
+                <button className="pill" onClick={() => setActiveTags([])}>
+                  清除篩選
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="story-list">
           <div className="story-row story-row--head">
@@ -266,6 +321,11 @@ export function HomePage() {
                         <button onClick={(event) => { event.stopPropagation(); setMenuFor(null); navigate(`/upload/${story.id}`); }}>
                           編輯 Edit
                         </button>
+                        {story.status === "draft" && (
+                          <button onClick={(event) => { event.stopPropagation(); publishDraft(story); }}>
+                            發佈 Publish
+                          </button>
+                        )}
                         <button onClick={(event) => { event.stopPropagation(); setMenuFor(null); setCommentStory(story); }}>
                           評論 Comment
                         </button>
@@ -281,7 +341,7 @@ export function HomePage() {
           )}
         </div>
 
-        {activeTags.length === 0 && !searchQuery.trim() && !onlyUnresolved && (
+        {activeTags.length === 0 && !searchQuery.trim() && !onlyUnresolved && checkFilter === "all" && (
           <div className="pagination">
             <button
               className="btn btn-secondary"

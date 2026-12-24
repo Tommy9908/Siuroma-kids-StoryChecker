@@ -1030,6 +1030,32 @@ button {
   margin-bottom: 14px;
 }
 
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.filter-label {
+  min-width: 64px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.filter-group--tags {
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
 .search-input {
   flex: 1;
   max-width: 420px;

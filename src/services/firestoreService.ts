@@ -187,6 +187,13 @@ export async function setStoryChecked(
   await updateDoc(doc(db, STORIES_COLLECTION, storyId), { checked });
 }
 
+export async function publishStory(storyId: string): Promise<void> {
+  await updateDoc(doc(db, STORIES_COLLECTION, storyId), {
+    status: "published",
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function hasUncheckedComment(storyId: string): Promise<boolean> {
   const historyRef = collection(db, STORIES_COLLECTION, storyId, "history");
   const snapshot = await getDocs(query(historyRef, where("type", "==", "COMMENT")));
