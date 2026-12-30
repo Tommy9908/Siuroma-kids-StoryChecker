@@ -62,6 +62,7 @@ export function HistoryModal({
               tags={viewing.snapshot.tags}
               content={viewing.snapshot.content}
               images={viewing.snapshot.images}
+              frameCount={viewing.snapshot.frameCount ?? 4}
             />
           </div>
         </div>

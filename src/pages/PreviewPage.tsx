@@ -109,6 +109,7 @@ export function PreviewPage() {
         tags={story.tags}
         content={story.content}
         images={story.images}
+        frameCount={story.frameCount ?? 4}
         storyId={story.id}
         onBack={() => navigate("/")}
         actions={

@@ -16,6 +16,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db, ADMIN_EMAIL } from "../firebase";
+import { EMPTY_STORY_CONTENT } from "../types";
 import type {
   HistoryRecord,
   StoryRecord,
@@ -26,6 +27,16 @@ export const CONFIG_COLLECTION = "story_gallery_config";
 export const CONFIG_DOC = "settings";
 
 export const storiesCollection = collection(db, STORIES_COLLECTION);
+
+function normalizeStoryRecord(id: string, data: Record<string, unknown>): StoryRecord {
+  const raw = data as Partial<StoryRecord>;
+  return {
+    ...(raw as StoryRecord),
+    id,
+    frameCount: raw.frameCount ?? 4,
+    content: { ...EMPTY_STORY_CONTENT, ...(raw.content ?? {}) },
+  };
+}
 
 export interface StoryPage {
   stories: StoryRecord[];
@@ -73,7 +84,7 @@ export async function fetchStoriesPage(
   }
   const snapshot = await getDocs(q);
   return snapshotToPage(
-    snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as StoryRecord),
+    snapshot.docs.map((d) => normalizeStoryRecord(d.id, d.data())),
     pageSize,
   );
 }
@@ -86,7 +97,7 @@ export async function fetchStoriesByTags(
     const snapshot = await getDocs(
       query(storiesCollection, orderBy("updatedAt", "desc"), limit(maxResults)),
     );
-    return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as StoryRecord);
+    return snapshot.docs.map((d) => normalizeStoryRecord(d.id, d.data()));
   }
 
   const snapshot = await getDocs(
@@ -96,7 +107,7 @@ export async function fetchStoriesByTags(
       limit(maxResults),
     ),
   );
-  const stories = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as StoryRecord);
+  const stories = snapshot.docs.map((d) => normalizeStoryRecord(d.id, d.data()));
   return stories.sort((a, b) => timestampMillis(b.updatedAt) - timestampMillis(a.updatedAt));
 }
 
@@ -126,7 +137,7 @@ function snapshotToPage(
 export async function getStory(storyId: string): Promise<StoryRecord | null> {
   const snapshot = await getDoc(doc(db, STORIES_COLLECTION, storyId));
   if (!snapshot.exists()) return null;
-  return { id: snapshot.id, ...snapshot.data() } as StoryRecord;
+  return normalizeStoryRecord(snapshot.id, snapshot.data());
 }
 
 export async function createStory(data: Omit<StoryRecord, "id">): Promise<string> {
@@ -212,7 +223,17 @@ export async function setStoryUncheckedFlagOnly(
 export async function listHistory(storyId: string): Promise<HistoryRecord[]> {
   const historyRef = collection(db, STORIES_COLLECTION, storyId, "history");
   const snapshot = await getDocs(query(historyRef, orderBy("createdAt", "desc")));
-  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as HistoryRecord);
+  return snapshot.docs.map((d) => {
+    const record = { id: d.id, ...d.data() } as HistoryRecord;
+    if (record.snapshot) {
+      record.snapshot = {
+        ...record.snapshot,
+        frameCount: record.snapshot.frameCount ?? 4,
+        content: { ...EMPTY_STORY_CONTENT, ...record.snapshot.content },
+      };
+    }
+    return record;
+  });
 }
 
 export async function deleteStoryFully(storyId: string): Promise<void> {

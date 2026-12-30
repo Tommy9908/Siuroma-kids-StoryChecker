@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseWorkbook } from "../src/lib/excelParser";
 import { findBestMatch } from "../src/lib/imageMatching";
-import { SEGMENT_KEYS, SEGMENT_LABELS } from "../src/types";
+import { FRAME_SEGMENTS, SEGMENT_LABELS } from "../src/types";
 
 const filePath = process.argv[2];
 if (!filePath) {
@@ -27,7 +27,10 @@ console.log(`故事數：${result.stories.length}`);
 const persons = Array.from(new Set(result.stories.map((story) => story.personName)));
 console.log(`人物數：${persons.length}`);
 console.log(`段落數：${result.stories.reduce((sum, story) => {
-  return sum + SEGMENT_KEYS.filter((key) => story.content[key].trim()).length;
+  return (
+    sum +
+    FRAME_SEGMENTS[story.frameCount].filter((key) => story.content[key].trim()).length
+  );
 }, 0)}`);
 console.log("");
 
@@ -52,7 +55,7 @@ if (target) {
   console.log("==== 目標故事：盧克・霍華德 / 幫天空的雲改名字 ====");
   console.log(`人物：${target.personName}`);
   console.log(`分類：${target.category}`);
-  SEGMENT_KEYS.forEach((key) => {
+  FRAME_SEGMENTS[target.frameCount].forEach((key) => {
     console.log(`${SEGMENT_LABELS[key]}：${target.content[key]}`);
   });
   console.log("");

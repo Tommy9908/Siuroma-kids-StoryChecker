@@ -1,14 +1,16 @@
-import type { StoryContent, StoryRecord } from "../types";
+import { FRAME_SEGMENTS } from "../types";
+import type { FrameCount, StoryContent, StoryRecord } from "../types";
 
-export function hasCompleteContent(content: StoryContent): boolean {
-  return Boolean(
-    content.start.trim() &&
-      content.development.trim() &&
-      content.turn.trim() &&
-      content.ending.trim(),
+export function hasCompleteContent(
+  content: StoryContent,
+  frameCount: FrameCount = 4,
+): boolean {
+  return FRAME_SEGMENTS[frameCount].every((key) =>
+    Boolean((content[key] ?? "").trim()),
   );
 }
 
 export function isStoryPublishable(story: StoryRecord): boolean {
-  return story.images.length >= 4 && hasCompleteContent(story.content);
+  const frameCount = story.frameCount ?? 4;
+  return story.images.length >= frameCount && hasCompleteContent(story.content, frameCount);
 }

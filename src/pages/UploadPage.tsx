@@ -32,6 +32,7 @@ import {
 } from "../services/storageService";
 import type {
   ExcelParseResult,
+  FrameCount,
   ParsedStory,
   SegmentKey,
   StoryContent,
@@ -39,14 +40,7 @@ import type {
   StoryRecord,
   StorySnapshot,
 } from "../types";
-import { SEGMENT_KEYS, SEGMENT_LABELS } from "../types";
-
-const EMPTY_CONTENT: StoryContent = {
-  start: "",
-  development: "",
-  turn: "",
-  ending: "",
-};
+import { EMPTY_STORY_CONTENT, FRAME_SEGMENTS, SEGMENT_LABELS } from "../types";
 
 const BUILT_IN_EXCEL_NAME = "故事演講家_升小銜接精英班_人物故事寫作進度追蹤表-v4.xlsx";
 const BUILT_IN_EXCEL_PATH = "/data/story-source.xlsx";
@@ -79,11 +73,12 @@ export function UploadPage() {
   const { user } = useAuth();
   const adminEmail = user?.email ?? ADMIN_EMAIL;
 
+  const [frameCount, setFrameCount] = useState<FrameCount>(4);
   const [images, setImages] = useState<(DraftImage | null)[]>([null, null, null, null]);
   const [personName, setPersonName] = useState("");
   const [storyTitle, setStoryTitle] = useState("");
   const [category, setCategory] = useState("");
-  const [content, setContent] = useState<StoryContent>(EMPTY_CONTENT);
+  const [content, setContent] = useState<StoryContent>(EMPTY_STORY_CONTENT);
   const [allTags, setAllTags] = useState<string[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
@@ -104,6 +99,7 @@ export function UploadPage() {
   const [originalStory, setOriginalStory] = useState<StoryRecord | null>(null);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const batchInputRef = useRef<HTMLInputElement | null>(null);
+  const frameSegments = FRAME_SEGMENTS[frameCount];
 
   const showToast = useCallback((kind: "success" | "error", text: string) => {
     setToast({ kind, text });
@@ -126,20 +122,25 @@ export function UploadPage() {
           return;
         }
         setOriginalStory(story);
+        const storyFrameCount: FrameCount = story.frameCount ?? 4;
+        setFrameCount(storyFrameCount);
         setPersonName(story.personName);
         setStoryTitle(story.storyTitle);
         setCategory(story.category);
-        setContent({ ...EMPTY_CONTENT, ...story.content });
+        setContent({ ...EMPTY_STORY_CONTENT, ...story.content });
         setSelectedTags(story.tags ?? []);
         setAllTags((prev) => mergeTags(prev, story.tags ?? []));
         setExcelFileName(story.sourceExcel?.fileName ?? "");
         setBuiltInExcel(story.sourceExcel?.storagePath === BUILT_IN_EXCEL_PATH);
 
-        const next: (DraftImage | null)[] = [null, null, null, null];
+        const next: (DraftImage | null)[] = Array.from(
+          { length: storyFrameCount },
+          () => null,
+        );
         for (const image of story.images) {
           const index = image.slot - 1;
-          if (index < 0 || index > 3) continue;
-          const parsed = parseImageFileName(image.originalFileName);
+          if (index < 0 || index >= storyFrameCount) continue;
+          const parsed = parseImageFileName(image.originalFileName, storyFrameCount);
           next[index] = {
             slot: image.slot,
             segment: image.segment,
@@ -159,6 +160,48 @@ export function UploadPage() {
       .finally(() => setLoadingStory(false));
   }, [storyId, navigate, showToast]);
 
+  function applyFrameCount(nextFrameCount: FrameCount): boolean {
+    if (nextFrameCount === frameCount) return true;
+    if (
+      nextFrameCount < frameCount &&
+      images.slice(nextFrameCount).some((image) => image !== null)
+    ) {
+      const ok = window.confirm(
+        `切換為 ${nextFrameCount} 格會移除第 ${nextFrameCount + 1} 格起的圖片，確定嗎？`,
+      );
+      if (!ok) return false;
+    }
+    setFrameCount(nextFrameCount);
+    setContent((prev) => {
+      if (nextFrameCount === 6) {
+        return {
+          ...prev,
+          development1: prev.development1 || prev.development,
+          turn1: prev.turn1 || prev.turn,
+        };
+      }
+      return {
+        ...prev,
+        development: prev.development || prev.development1,
+        turn: prev.turn || prev.turn1,
+      };
+    });
+    setImages((prev) =>
+      Array.from({ length: nextFrameCount }, (_, index) => {
+        const image = prev[index] ?? null;
+        if (!image) return null;
+        return {
+          ...image,
+          slot: index + 1,
+          segment: FRAME_SEGMENTS[nextFrameCount][index],
+          numberError: null,
+        };
+      }),
+    );
+    setMatchedStory(null);
+    return true;
+  }
+
   function handleFiles(files: FileList | File[], preferredSlot?: number) {
     const accepted = Array.from(files).filter((file) =>
       /\.(jpe?g|png|webp)$/i.test(file.name),
@@ -170,7 +213,7 @@ export function UploadPage() {
 
     const working = [...images];
     for (const file of accepted) {
-      const parsed = parseImageFileName(file.name);
+      const parsed = parseImageFileName(file.name, frameCount);
       let slot: number | null = preferredSlot ?? null;
       let numberError: string | null = null;
 
@@ -181,7 +224,7 @@ export function UploadPage() {
         } else {
           const empty = working.findIndex((item) => item === null);
           if (empty === -1) {
-            showToast("error", "四張圖片已滿，請先移除其中一張");
+            showToast("error", `${frameCount} 張圖片已滿，請先移除其中一張`);
             continue;
           }
           slot = empty;
@@ -190,7 +233,7 @@ export function UploadPage() {
       } else if (slot === null) {
         const empty = working.findIndex((item) => item === null);
         if (empty === -1) {
-          showToast("error", "四張圖片已滿，請先移除其中一張");
+          showToast("error", `${frameCount} 張圖片已滿，請先移除其中一張`);
           continue;
         }
         slot = empty;
@@ -201,7 +244,7 @@ export function UploadPage() {
 
       const draft: DraftImage = {
         slot: slot + 1,
-        segment: SEGMENT_KEYS[slot],
+        segment: frameSegments[slot],
         description: parsed.description,
         originalFileName: file.name,
         bigTopic: parsed.bigTopic,
@@ -273,11 +316,11 @@ export function UploadPage() {
 
   function replaceImage(slot: number, file: File) {
     const index = slot - 1;
-    const parsed = parseImageFileName(file.name);
+    const parsed = parseImageFileName(file.name, frameCount);
     const existing = images[index];
     const draft: DraftImage = {
       slot,
-      segment: existing?.segment ?? SEGMENT_KEYS[index],
+      segment: existing?.segment ?? frameSegments[index],
       description: parsed.description,
       originalFileName: file.name,
       bigTopic: parsed.bigTopic,
@@ -400,11 +443,15 @@ export function UploadPage() {
   }
 
   function selectStory(story: ParsedStory) {
+    if (story.frameCount !== frameCount) {
+      const ok = applyFrameCount(story.frameCount);
+      if (!ok) return;
+    }
     setMatchedStory(story);
     setPersonName(story.personName);
     setStoryTitle(story.storyTitle);
     setCategory(story.category);
-    setContent({ ...story.content });
+    setContent({ ...EMPTY_STORY_CONTENT, ...story.content });
     setMatchingOpen(false);
   }
 
@@ -434,12 +481,21 @@ export function UploadPage() {
     const errors: string[] = [];
     if (!personName.trim()) errors.push("缺少人物名稱");
     if (!storyTitle.trim()) errors.push("缺少故事標題");
-    if (!hasCompleteContent(content)) errors.push("起承轉合不完整");
+    if (!hasCompleteContent(content, frameCount)) {
+      errors.push(`故事內容不完整（需要 ${frameSegments.map((key) => SEGMENT_LABELS[key]).join("、")}）`);
+    }
     const present = images.filter((image) => image !== null) as DraftImage[];
-    if (present.length !== 4) errors.push(`需要四張圖片（目前 ${present.length} 張）`);
+    if (present.length !== frameCount) {
+      errors.push(`需要 ${frameCount} 張圖片（目前 ${present.length} 張）`);
+    }
     if (present.some((image) => image.status !== "ready")) errors.push("仍有圖片尚未處理完成");
     const segments = new Set(present.map((image) => image.segment));
-    if (segments.size !== 4) errors.push("四張圖片必須各自對應不同段落");
+    if (segments.size !== frameCount) {
+      errors.push(`${frameCount} 張圖片必須各自對應不同段落`);
+    }
+    if (frameSegments.some((segment) => !segments.has(segment))) {
+      errors.push("圖片段落對應不完整");
+    }
     if (present.some((image) => image.numberError)) {
       errors.push("有圖片編號重複或無法辨識，請手動調整位置");
     }
@@ -504,6 +560,7 @@ export function UploadPage() {
       const now = serverTimestamp();
       const baseData = {
         schemaVersion: 1,
+        frameCount,
         personName: personName.trim(),
         storyTitle: storyTitle.trim(),
         category: category.trim(),
@@ -522,6 +579,7 @@ export function UploadPage() {
         ...(sourceExcel ? { sourceExcel } : {}),
       };
       const snapshot: StorySnapshot = {
+        frameCount: baseData.frameCount,
         personName: baseData.personName,
         storyTitle: baseData.storyTitle,
         category: baseData.category,
@@ -548,6 +606,7 @@ export function UploadPage() {
       } else {
         const before = originalStory
           ? {
+              frameCount: originalStory.frameCount ?? 4,
               personName: originalStory.personName,
               storyTitle: originalStory.storyTitle,
               category: originalStory.category,
@@ -563,6 +622,7 @@ export function UploadPage() {
           return;
         }
         await updateStory(targetStoryId, {
+          frameCount: baseData.frameCount,
           personName: baseData.personName,
           storyTitle: baseData.storyTitle,
           category: baseData.category,
@@ -623,15 +683,33 @@ export function UploadPage() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
                 marginBottom: 12,
               }}
             >
-              <h3 className="panel-title" style={{ margin: 0 }}>圖片上傳</h3>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <h3 className="panel-title" style={{ margin: 0 }}>圖片上傳</h3>
+                <div className="mode-switch" style={{ padding: 2 }}>
+                  <button
+                    className={frameCount === 4 ? "active" : ""}
+                    onClick={() => applyFrameCount(4)}
+                  >
+                    四格
+                  </button>
+                  <button
+                    className={frameCount === 6 ? "active" : ""}
+                    onClick={() => applyFrameCount(6)}
+                  >
+                    六格
+                  </button>
+                </div>
+              </div>
               <button
                 className="btn btn-secondary"
                 onClick={() => batchInputRef.current?.click()}
               >
-                批次選擇四張
+                批次選擇{frameCount === 4 ? "四" : "六"}張
               </button>
               <input
                 ref={batchInputRef}
@@ -877,7 +955,7 @@ export function UploadPage() {
                 <input value={category} onChange={(event) => setCategory(event.target.value)} />
               </div>
               <div className="match-grid">
-                {SEGMENT_KEYS.map((segment) => (
+                {frameSegments.map((segment) => (
                   <div className="field" key={segment}>
                     <label>{SEGMENT_LABELS[segment]}</label>
                     <textarea
@@ -895,18 +973,21 @@ export function UploadPage() {
             {images.some((image) => image !== null) && (
               <div className="panel" style={{ marginTop: 18 }}>
                 <h3 className="panel-title">圖片與段落對應</h3>
-                <div className="segment-grid">
+                <div
+                  className="segment-grid"
+                  style={{ gridTemplateColumns: `repeat(${frameCount === 6 ? 3 : 4}, 1fr)` }}
+                >
                   {images.map((image, index) => (
                     <div className="segment-box" key={index + 1}>
                       <label>圖片 {index + 1}</label>
                       <select
-                        value={image?.segment ?? SEGMENT_KEYS[index]}
+                        value={image?.segment ?? frameSegments[index]}
                         disabled={!image}
                         onChange={(event) =>
                           assignSegment(index + 1, event.target.value as SegmentKey)
                         }
                       >
-                        {SEGMENT_KEYS.map((segment) => (
+                        {frameSegments.map((segment) => (
                           <option value={segment} key={segment}>
                             {SEGMENT_LABELS[segment]}
                           </option>
@@ -958,7 +1039,7 @@ export function UploadPage() {
             const index = cropRequest.slot - 1;
             const original = originalStory?.images.find((item) => item.slot === cropRequest.slot);
             if (original) {
-              const parsed = parseImageFileName(original.originalFileName);
+              const parsed = parseImageFileName(original.originalFileName, frameCount);
               setImages((prev) =>
                 updateSlot(prev, index, {
                   slot: original.slot,
@@ -1044,7 +1125,7 @@ function MatchingPanel({
       </div>
       {selected && (
         <div className="segment-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
-          {SEGMENT_KEYS.map((segment) => (
+          {FRAME_SEGMENTS[selected.frameCount ?? 4].map((segment) => (
             <div key={segment}>
               <strong>{SEGMENT_LABELS[segment]}：</strong>
               <span>{selected.content[segment]}</span>

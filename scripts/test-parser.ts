@@ -28,6 +28,28 @@ function buildSampleWorkbookBuffer(): ArrayBuffer {
   return XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
 }
 
+function buildSixFrameWorkbookBuffer(): ArrayBuffer {
+  const rows: unknown[][] = [
+    ["細分類別", "人物名稱（中英文名）", "故事標題", "起承轉合"],
+    ["文學家", "柯南・道爾 (Arthur Conan Doyle)", "藍寶石案", "起：有一日，旅館老闆拿著一頂舊帽子走進來。"],
+    ["", "", "", "承1：首先，他發現帽子裡藏著一顆藍寶石。"],
+    ["", "", "", "承2：於是，他心想：既然寶石在這裡，那麼失主一定很著急。"],
+    ["", "", "", "轉1：果然！就在這時候，門外傳來一陣急促的腳步聲。"],
+    ["", "", "", "轉2：原來，那是寶石真正的主人回來了！"],
+    ["", "", "", "合：最後，寶石物歸原主，大家都佩服他的智慧。"],
+    ["", "", "紅髮會", "起：有一日，紅髮的老闆拿著一張奇怪的廣告來求助。"],
+    ["", "", "", "承A：首先，他發現這份工作輕鬆得可疑。"],
+    ["", "", "", "承B：於是，他心想：天下哪有這麼好的事？"],
+    ["", "", "", "轉A：沒想到，就在這時候，他發現了地下室的秘密。"],
+    ["", "", "", "轉B：原來，整間店都是為了引開他才開的！"],
+    ["", "", "", "合：最後，他成功阻止了壞人的計劃。"],
+  ];
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, "福爾摩斯");
+  return XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
 function assert(condition: boolean, message: string): void {
   if (!condition) {
     throw new Error(`測試失敗：${message}`);
@@ -59,5 +81,20 @@ const match = findBestMatch(
 );
 assert(match.unique, "圖片應唯一匹配到故事");
 assert(match.story?.storyTitle === "幫天空的雲改名字", "應匹配到「幫天空的雲改名字」");
+
+const sixResult = parseWorkbook(buildSixFrameWorkbookBuffer());
+assert(sixResult.stories.length === 2, `6 格應解析出 2 個故事（實際 ${sixResult.stories.length}）`);
+assert(sixResult.warnings.length === 0, "6 格解析不應產生警告");
+const sapphire = sixResult.stories[0];
+assert(sapphire.frameCount === 6, "應辨識為 6 格故事");
+assert(sapphire.content.development1.includes("首先"), "「承1」應解析正確");
+assert(sapphire.content.development2.includes("於是"), "「承2」應解析正確");
+assert(sapphire.content.turn1.includes("果然"), "「轉1」應解析正確");
+assert(sapphire.content.turn2.includes("原來"), "「轉2」應解析正確");
+assert(sixResult.stories[1].content.development1.includes("首先"), "「承A」應對應承1");
+assert(sixResult.stories[1].content.turn2.includes("原來"), "「轉B」應對應轉2");
+
+assert(parseImageFileName("測試_故事_6.jpg", 6).valid, "6 格模式應接受編號 6");
+assert(!parseImageFileName("測試_故事_5.jpg", 4).valid, "4 格模式應拒絕編號 5");
 
 console.log("\n所有解析與匹配測試通過。");

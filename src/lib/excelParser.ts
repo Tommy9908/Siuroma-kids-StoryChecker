@@ -1,12 +1,19 @@
 import * as XLSX from "xlsx";
 import type {
   ExcelParseResult,
+  FrameCount,
   ParsedStory,
   SegmentKey,
   StoryContent,
 } from "../types";
+import {
+  EMPTY_STORY_CONTENT,
+  FRAME_SEGMENTS,
+  SEGMENT_LABELS,
+} from "../types";
 
-const SEGMENT_PREFIX_RE = /^\s*(起|承|轉|合)\s*[：:]\s*(.*)$/;
+const SEGMENT_PREFIX_RE =
+  /^\s*(起|承\s*[1一Aa]|承\s*[2二Bb]|承|轉\s*[1一Aa]|轉\s*[2二Bb]|轉|转\s*[1一Aa]|转\s*[2二Bb]|转|合)\s*[：:]\s*(.*)$/;
 
 function cellText(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -56,6 +63,7 @@ function findHeader(rows: string[][]): HeaderInfo | null {
           "引導大人",
           "引导大人",
           "核心工具",
+          "主角",
         ])
       ) {
         personCol = col;
@@ -68,13 +76,19 @@ function findHeader(rows: string[][]): HeaderInfo | null {
           "故事重點",
           "故事重点",
           "故事主题",
+          "故事名稱",
+          "故事名称",
         ])
       ) {
         titleCol = col;
       }
       if (
         contentCol === -1 &&
-        (text.includes("起承轉合") || text.includes("起承转合"))
+        (text.includes("起承轉合") ||
+          text.includes("起承转合") ||
+          text.includes("六格") ||
+          text.includes("故事內容") ||
+          text.includes("故事内容"))
       ) {
         contentCol = col;
       }
@@ -111,19 +125,34 @@ function findHeader(rows: string[][]): HeaderInfo | null {
   return null;
 }
 
+function segmentKeyFromLabel(label: string): SegmentKey | null {
+  const text = label.replace(/\s+/g, "").replace(/转/g, "轉");
+  if (text === "起") return "start";
+  if (text === "合") return "ending";
+  if (text === "承") return "development";
+  if (text === "轉") return "turn";
+  if (text.startsWith("承")) {
+    const suffix = text.slice(1);
+    if (/[1一Aa]/.test(suffix)) return "development1";
+    if (/[2二Bb]/.test(suffix)) return "development2";
+  }
+  if (text.startsWith("轉")) {
+    const suffix = text.slice(1);
+    if (/[1一Aa]/.test(suffix)) return "turn1";
+    if (/[2二Bb]/.test(suffix)) return "turn2";
+  }
+  return null;
+}
+
 function parseSegment(text: string): { segment: SegmentKey; body: string } | null {
   const match = SEGMENT_PREFIX_RE.exec(text);
   if (!match) return null;
   const label = match[1];
-  const segmentMap: Record<string, SegmentKey> = {
-    起: "start",
-    承: "development",
-    轉: "turn",
-    合: "ending",
-  };
+  const segment = segmentKeyFromLabel(label);
+  if (!segment) return null;
   const body = match[2].trim();
   if (!body) return null;
-  return { segment: segmentMap[label], body };
+  return { segment, body };
 }
 
 function isSummaryRow(row: string[]): boolean {
@@ -172,18 +201,36 @@ function parseSheet(
   const finalize = () => {
     if (!current) return;
     const segments = current.segments;
-    const missing = (["start", "development", "turn", "ending"] as SegmentKey[]).filter(
+    const sixSpecificKeys: SegmentKey[] = [
+      "development1",
+      "development2",
+      "turn1",
+      "turn2",
+    ];
+    const frameCount: FrameCount = sixSpecificKeys.some((key) =>
+      Boolean(segments[key]?.trim()),
+    )
+      ? 6
+      : 4;
+    const missing = FRAME_SEGMENTS[frameCount].filter(
       (key) => !segments[key]?.trim(),
     );
     if (missing.length > 0) {
       warnings.push(
-        `「${current.personName} / ${current.storyTitle}」缺少段落：${missing.join("、")}`,
+        `「${current.personName} / ${current.storyTitle}」缺少段落：${missing
+          .map((key) => SEGMENT_LABELS[key])
+          .join("、")}`,
       );
     }
     const content: StoryContent = {
+      ...EMPTY_STORY_CONTENT,
       start: segments.start ?? "",
       development: segments.development ?? "",
+      development1: segments.development1 ?? "",
+      development2: segments.development2 ?? "",
       turn: segments.turn ?? "",
+      turn1: segments.turn1 ?? "",
+      turn2: segments.turn2 ?? "",
       ending: segments.ending ?? "",
     };
     stories.push({
@@ -191,6 +238,7 @@ function parseSheet(
       storyTitle: current.storyTitle,
       category: current.category,
       content,
+      frameCount,
       sheetName,
       firstRow: current.firstRow,
     });
@@ -204,7 +252,10 @@ function parseSheet(
       break;
     }
     const person = header.personCol >= 0 ? row[header.personCol] ?? "" : "";
-    const title = header.titleCol >= 0 ? row[header.titleCol] ?? "" : "";
+    const rawTitle = header.titleCol >= 0 ? row[header.titleCol] ?? "" : "";
+    // 有些表格會把「轉：…」之類的段落誤放進標題欄，這種情況不應當成新故事標題。
+    const titleSegment = rawTitle ? parseSegment(rawTitle) : null;
+    const title = titleSegment ? "" : rawTitle;
     const content = header.contentCol >= 0 ? row[header.contentCol] ?? "" : "";
     const category =
       header.categoryCol >= 0 ? row[header.categoryCol] ?? "" : "";
@@ -212,7 +263,10 @@ function parseSheet(
     if (person) currentPerson = person;
     if (category) currentCategory = category;
 
-    const parsed = content ? parseSegment(content) : null;
+    let parsed = content ? parseSegment(content) : null;
+    if (!parsed && titleSegment) {
+      parsed = titleSegment;
+    }
 
     if (!current && !title && !parsed && !person) {
       continue;
@@ -248,7 +302,7 @@ function parseSheet(
     if (parsed) {
       if (current.segments[parsed.segment]) {
         warnings.push(
-          `「${current.personName} / ${current.storyTitle || "（未命名）"}」重複出現段落「${parsed.segment}」。`,
+          `「${current.personName} / ${current.storyTitle || "（未命名）"}」重複出現段落「${SEGMENT_LABELS[parsed.segment]}」。`,
         );
       }
       current.segments[parsed.segment] = parsed.body;

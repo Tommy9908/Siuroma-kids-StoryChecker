@@ -10,6 +10,7 @@ export interface DiffSummary {
 }
 
 interface StoryLike {
+  frameCount?: number;
   personName: string;
   storyTitle: string;
   category: string;
@@ -28,7 +29,16 @@ function imageSignature(image: StoryImage | undefined): string {
   ].join("|");
 }
 
-const SEGMENT_ORDER: SegmentKey[] = ["start", "development", "turn", "ending"];
+const SEGMENT_ORDER: SegmentKey[] = [
+  "start",
+  "development",
+  "development1",
+  "development2",
+  "turn",
+  "turn1",
+  "turn2",
+  "ending",
+];
 
 export function diffStory(
   before: StoryLike,
@@ -37,6 +47,10 @@ export function diffStory(
   const labels: string[] = [];
   const changedFields: string[] = [];
 
+  if ((before.frameCount ?? 4) !== (after.frameCount ?? 4)) {
+    labels.push("格數");
+    changedFields.push("frameCount");
+  }
   if (before.personName !== after.personName) {
     labels.push("人物名稱");
     changedFields.push("personName");
@@ -55,16 +69,16 @@ export function diffStory(
   }
 
   const contentChanged = SEGMENT_ORDER.some(
-    (key) => before.content[key] !== after.content[key],
+    (key) => (before.content[key] ?? "") !== (after.content[key] ?? ""),
   );
   if (contentChanged) {
-    labels.push("起承轉合");
+    labels.push("故事內容");
     changedFields.push("content");
   }
 
   const changedImageLabels: string[] = [];
   const changedImageFields: string[] = [];
-  for (let slot = 1; slot <= 4; slot += 1) {
+  for (let slot = 1; slot <= 6; slot += 1) {
     const beforeImage = before.images.find((image) => image.slot === slot);
     const afterImage = after.images.find((image) => image.slot === slot);
     if (imageSignature(beforeImage) !== imageSignature(afterImage)) {

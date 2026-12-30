@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { StoryContent, StoryImage } from "../types";
-import { SEGMENT_KEYS, SEGMENT_LABELS } from "../types";
+import type { FrameCount, StoryContent, StoryImage } from "../types";
+import { EMPTY_STORY_CONTENT, FRAME_SEGMENTS, SEGMENT_LABELS } from "../types";
 import { CommentsPanel } from "./CommentsPanel";
 import { StorageImage } from "./StorageImage";
 
@@ -11,6 +11,7 @@ interface StoryPreviewProps {
   tags: string[];
   content: StoryContent;
   images: StoryImage[];
+  frameCount?: FrameCount;
   storyId?: string;
   actions?: ReactNode;
   onBack?: () => void;
@@ -22,6 +23,7 @@ export function StoryPreview({
   tags,
   content,
   images,
+  frameCount = 4,
   storyId,
   actions,
   onBack,
@@ -31,9 +33,12 @@ export function StoryPreview({
   const [contentMinHeight, setContentMinHeight] = useState(0);
   const overviewRef = useRef<HTMLDivElement | null>(null);
 
+  const segmentOrder = FRAME_SEGMENTS[frameCount] ?? FRAME_SEGMENTS[4];
+  const safeContent = { ...EMPTY_STORY_CONTENT, ...content };
   const ordered = [...images].sort((a, b) => a.slot - b.slot);
   const activeImage = ordered[activeIndex];
-  const activeSegment = activeImage?.segment ?? SEGMENT_KEYS[activeIndex];
+  const activeSegment =
+    activeImage?.segment ?? segmentOrder[activeIndex] ?? segmentOrder[0];
 
   useLayoutEffect(() => {
     if (mode !== "overview" || !overviewRef.current) return;
@@ -43,7 +48,7 @@ export function StoryPreview({
     if (blocks.length === 0) return;
     const max = Math.max(0, ...blocks.map((block) => block.scrollHeight));
     setContentMinHeight(max);
-  }, [mode, content, images]);
+  }, [mode, content, images, frameCount]);
 
   return (
     <section>
@@ -105,7 +110,7 @@ export function StoryPreview({
             </div>
             <div className="story-text">
               <span className="segment-label">{SEGMENT_LABELS[activeSegment]}：</span>
-              <p>{content[activeSegment]}</p>
+              <p>{safeContent[activeSegment]}</p>
             </div>
           </div>
         </div>
@@ -125,7 +130,7 @@ export function StoryPreview({
                   style={{ minHeight: contentMinHeight || undefined }}
                 >
                   <span className="segment-label">{SEGMENT_LABELS[image.segment]}：</span>
-                  <p>{content[image.segment]}</p>
+                  <p>{safeContent[image.segment]}</p>
                 </div>
               </div>
             ))}
