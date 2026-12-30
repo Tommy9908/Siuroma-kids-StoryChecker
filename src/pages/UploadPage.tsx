@@ -99,6 +99,7 @@ export function UploadPage() {
   const [originalStory, setOriginalStory] = useState<StoryRecord | null>(null);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const batchInputRef = useRef<HTMLInputElement | null>(null);
+  const excelInputRef = useRef<HTMLInputElement | null>(null);
   const frameSegments = FRAME_SEGMENTS[frameCount];
 
   const showToast = useCallback((kind: "success" | "error", text: string) => {
@@ -857,7 +858,7 @@ export function UploadPage() {
                   <div style={{ display: "flex", gap: 8 }}>
                     <button
                       className="btn btn-secondary"
-                      onClick={() => inputRefs.current[4]?.click()}
+                      onClick={() => excelInputRef.current?.click()}
                     >
                       重新上傳
                     </button>
@@ -881,7 +882,7 @@ export function UploadPage() {
               ) : (
                 <div
                   className={`dropzone${excelDragOver ? " dragover" : ""}`}
-                  onClick={() => inputRefs.current[4]?.click()}
+                  onClick={() => excelInputRef.current?.click()}
                   onDragEnter={(event) => {
                     event.preventDefault();
                     setExcelDragOver(true);
@@ -906,7 +907,7 @@ export function UploadPage() {
               )}
               <input
                 ref={(el) => {
-                  inputRefs.current[4] = el;
+                  excelInputRef.current = el;
                 }}
                 type="file"
                 accept=".xlsx"
