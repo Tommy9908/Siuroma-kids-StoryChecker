@@ -174,7 +174,7 @@ export function UploadPage() {
     }
     setFrameCount(nextFrameCount);
     setContent((prev) => {
-      if (nextFrameCount === 6) {
+      if (nextFrameCount >= 6) {
         return {
           ...prev,
           development1: prev.development1 || prev.development,
@@ -704,13 +704,19 @@ export function UploadPage() {
                   >
                     六格
                   </button>
+                  <button
+                    className={frameCount === 8 ? "active" : ""}
+                    onClick={() => applyFrameCount(8)}
+                  >
+                    八格
+                  </button>
                 </div>
               </div>
               <button
                 className="btn btn-secondary"
                 onClick={() => batchInputRef.current?.click()}
               >
-                批次選擇{frameCount === 4 ? "四" : "六"}張
+                批次選擇{frameCount === 4 ? "四" : frameCount === 6 ? "六" : "八"}張
               </button>
               <input
                 ref={batchInputRef}

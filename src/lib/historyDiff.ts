@@ -34,9 +34,11 @@ const SEGMENT_ORDER: SegmentKey[] = [
   "development",
   "development1",
   "development2",
+  "development3",
   "turn",
   "turn1",
   "turn2",
+  "turn3",
   "ending",
 ];
 
@@ -78,7 +80,7 @@ export function diffStory(
 
   const changedImageLabels: string[] = [];
   const changedImageFields: string[] = [];
-  for (let slot = 1; slot <= 6; slot += 1) {
+  for (let slot = 1; slot <= 8; slot += 1) {
     const beforeImage = before.images.find((image) => image.slot === slot);
     const afterImage = after.images.find((image) => image.slot === slot);
     if (imageSignature(beforeImage) !== imageSignature(afterImage)) {

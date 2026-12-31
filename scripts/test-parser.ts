@@ -2,6 +2,7 @@ import * as XLSX from "xlsx";
 import { parseWorkbook } from "../src/lib/excelParser";
 import { parseImageFileName } from "../src/lib/imageFileName";
 import { findBestMatch } from "../src/lib/imageMatching";
+import { FRAME_SEGMENTS, SEGMENT_LABELS } from "../src/types";
 
 function buildSampleWorkbookBuffer(): ArrayBuffer {
   const rows: unknown[][] = [
@@ -96,5 +97,11 @@ assert(sixResult.stories[1].content.turn2.includes("原來"), "「轉B」應對�
 
 assert(parseImageFileName("測試_故事_6.jpg", 6).valid, "6 格模式應接受編號 6");
 assert(!parseImageFileName("測試_故事_5.jpg", 4).valid, "4 格模式應拒絕編號 5");
+assert(
+  FRAME_SEGMENTS[8].map((key) => SEGMENT_LABELS[key]).join("、") ===
+    "起、承1、承2、承3、轉1、轉2、轉3、合",
+  "8 格應為起、承1-3、轉1-3、合",
+);
+assert(parseImageFileName("測試_故事_8.jpg", 8).valid, "8 格模式應接受編號 8");
 
 console.log("\n所有解析與匹配測試通過。");

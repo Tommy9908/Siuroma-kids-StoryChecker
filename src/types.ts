@@ -3,16 +3,28 @@ export type SegmentKey =
   | "development"
   | "development1"
   | "development2"
+  | "development3"
   | "turn"
   | "turn1"
   | "turn2"
+  | "turn3"
   | "ending";
 
-export type FrameCount = 4 | 6;
+export type FrameCount = 4 | 6 | 8;
 
 export const FRAME_SEGMENTS: Record<FrameCount, SegmentKey[]> = {
   4: ["start", "development", "turn", "ending"],
   6: ["start", "development1", "development2", "turn1", "turn2", "ending"],
+  8: [
+    "start",
+    "development1",
+    "development2",
+    "development3",
+    "turn1",
+    "turn2",
+    "turn3",
+    "ending",
+  ],
 };
 
 // 舊程式沿用的四格順序
@@ -23,9 +35,11 @@ export const SEGMENT_LABELS: Record<SegmentKey, string> = {
   development: "承",
   development1: "承1",
   development2: "承2",
+  development3: "承3",
   turn: "轉",
   turn1: "轉1",
   turn2: "轉2",
+  turn3: "轉3",
   ending: "合",
 };
 
@@ -34,9 +48,11 @@ export interface StoryContent {
   development: string;
   development1: string;
   development2: string;
+  development3: string;
   turn: string;
   turn1: string;
   turn2: string;
+  turn3: string;
   ending: string;
 }
 
@@ -45,9 +61,11 @@ export const EMPTY_STORY_CONTENT: StoryContent = {
   development: "",
   development1: "",
   development2: "",
+  development3: "",
   turn: "",
   turn1: "",
   turn2: "",
+  turn3: "",
   ending: "",
 };
 

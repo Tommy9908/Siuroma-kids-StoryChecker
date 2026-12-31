@@ -1,6 +1,6 @@
 import type { ParsedFileName } from "../types";
 
-export function parseImageFileName(fileName: string, maxNumber = 6): ParsedFileName {
+export function parseImageFileName(fileName: string, maxNumber = 8): ParsedFileName {
   const cleaned = fileName.trim();
   const dotIndex = cleaned.lastIndexOf(".");
   const base = dotIndex > 0 ? cleaned.slice(0, dotIndex) : cleaned;
